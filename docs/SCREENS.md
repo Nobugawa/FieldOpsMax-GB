@@ -1,0 +1,22 @@
+# Screens
+
+Field Ops Max v1.0.0. Routes below are the clickable prototype. On GitHub Pages they sit under `/FieldOpsMax-GB/` and end with a trailing slash (https://nobugawa.github.io/FieldOpsMax-GB/). Locally the same routes are at the site root. Sample records are pre-rendered for static export. Records created during a session (a new customer, or an invoice converted from an estimate) stay in browser memory and open in `next dev`.
+
+| Screen | Route | What you can do |
+| --- | --- | --- |
+| Dashboard | `/` | November collections for GPPS and GPFM, open estimates, overdue balance, today's stops for the active brand |
+| Today / Schedule | `/schedule` | Day and week, technician lanes, drag or tap to reschedule, travel hints, mock on-my-way text |
+| Customers | `/customers` | Search, phone-only customers, save a customer with a phone number |
+| Customer | `/customers/cust_lena` | Two properties and job history. `cust_helen` is phone-only |
+| Property | `/properties/prop_harbor` | Complex → buildings → units. `prop_unit_4b` has turnover history |
+| Jobs | `/jobs` | Filter all, open estimates, in motion, closed. `?bucket=estimates` opens the estimate bucket |
+| Job | `/jobs/job_helen` | Status chips and a timeline of lead, estimate, visit, photo. `job_marcus` links the good/better/best estimate |
+| Estimate builder | `/estimates/est_marcus` | Price book and bundles, labor/parts/materials, internal cost and margin, customer preview, mock scope suggestion. `est_helen` is approved and can become the next invoice |
+| Invoices | `/invoices` | Brand-scoped numbers. `?bucket=overdue` shows David Lang |
+| Invoice | `/invoices/inv_naomi` | `INV-0000438`, deposit, balance, reminders, copy payment link, mock card pay |
+| Technician | `/tech` | Today's stops, gate code, checklist, photo placeholders, signature, collect payment |
+| Customer estimate | `/share/estimate/tok_est_1071` | Sell prices and tax only |
+| Customer invoice | `/share/invoice/tok_inv_0438` | Balance and a pay link. No internal cost |
+| Hosted pay (mock) | `/pay/tok_pay_0438` | Simulate a successful card or a decline. No card fields |
+
+The footer on every screen reads the version from `package.json`.

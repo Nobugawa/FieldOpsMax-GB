@@ -1,0 +1,321 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { PageHeader } from "@/components/shell/page-header";
+import { StatusChip } from "@/components/status-chip";
+import { EmptyState, ErrorState } from "@/components/states";
+import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
+import { SEEDED_CUSTOMER_IDS } from "@/lib/data/seed";
+import {
+  brandOf,
+  byId,
+  childProperties,
+  customerName,
+  customersForBrand,
+  jobsForCustomer,
+  jobsForProperty,
+  propertyAccess,
+  propertyChain,
+  propertyHeading,
+  topProperties,
+} from "@/lib/data/selectors";
+import { cityLine, formatOfficeDate, formatPhone, telHref } from "@/lib/format";
+import type { Property } from "@/lib/data/types";
+
+export function CustomerList() {
+  const { db, activeBrandId, actions, error } = useFieldOps();
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [inlineId, setInlineId] = useState<string | null>(null);
+  const [form, setForm] = useState({ displayName: "", phone: "", email: "", city: "" });
+  if (!db) return null;
+  const brand = brandOf(db, activeBrandId);
+  const needle = query.trim().toLowerCase();
+  const rows = customersForBrand(db, activeBrandId).filter((customer) => {
+    if (!needle) return true;
+    const hay = `${customer.displayName} ${customer.phone} ${customer.email ?? ""}`.toLowerCase();
+    return hay.includes(needle);
+  });
+
+  function openCustomer(id: string) {
+    if (SEEDED_CUSTOMER_IDS.includes(id)) router.push(`/customers/${id}`);
+    else setInlineId(id);
+  }
+
+  async function saveCustomer() {
+    try {
+      const id = await actions.createCustomer({
+        brandId: activeBrandId,
+        displayName: form.displayName,
+        phone: form.phone,
+        email: form.email || null,
+        city: form.city,
+      });
+      toast.success("Customer saved");
+      setOpen(false);
+      setForm({ displayName: "", phone: "", email: "", city: "" });
+      if (id) setInlineId(id);
+    } catch {
+      return;
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow={brand.shortName}
+        title="Customers"
+        description="A phone number is enough. Email can wait. Properties and job history sit on the customer."
+        actions={
+          <Button className="h-11" onClick={() => setOpen(true)}>
+            New customer
+          </Button>
+        }
+      />
+      <Label htmlFor="customer-search" className="sr-only">
+        Search customers
+      </Label>
+      <Input
+        id="customer-search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Name or phone"
+        className="h-11"
+      />
+      <ul className="mt-4 space-y-2">
+        {rows.length === 0 ? (
+          <li>
+            <EmptyState title="No customers match" body="Try a different name or phone, or save a new customer with just a number." />
+          </li>
+        ) : (
+          rows.map((customer) => (
+            <li key={customer.id}>
+              <button
+                type="button"
+                onClick={() => openCustomer(customer.id)}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left"
+              >
+                <span>
+                  <span className="block font-medium">{customer.displayName}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {formatPhone(customer.phone)}
+                    {customer.email ? "" : " · Phone only"}
+                  </span>
+                </span>
+                <span className="text-sm text-muted-foreground">{topProperties(db, customer.id).length} properties</span>
+              </button>
+            </li>
+          ))
+        )}
+      </ul>
+      {inlineId ? (
+        <div className="mt-6">
+          <CustomerDetail id={inlineId} />
+        </div>
+      ) : null}
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="bottom" className="max-h-[90vh] rounded-t-3xl">
+          <SheetHeader>
+            <SheetTitle>New {brand.shortName} customer</SheetTitle>
+            <SheetDescription>Phone is required. Name, email, and city can be filled in later.</SheetDescription>
+          </SheetHeader>
+          <div className="grid gap-3 px-4">
+            <Field label="Phone" id="new-phone">
+              <Input id="new-phone" inputMode="tel" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} className="h-11" />
+            </Field>
+            <Field label="Name" id="new-name">
+              <Input id="new-name" value={form.displayName} onChange={(event) => setForm({ ...form, displayName: event.target.value })} className="h-11" />
+            </Field>
+            <Field label="Email" id="new-email">
+              <Input id="new-email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className="h-11" />
+            </Field>
+            <Field label="City" id="new-city">
+              <Input id="new-city" value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} className="h-11" />
+            </Field>
+          </div>
+          {error ? <p className="px-4 text-sm text-destructive" role="alert">{error}</p> : null}
+          <SheetFooter>
+            <Button className="h-11" onClick={saveCustomer}>
+              Save customer
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}
+
+function Field({ label, id, children }: { label: string; id: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+export function CustomerDetail({ id }: { id: string }) {
+  const { db } = useFieldOps();
+  const customer = db ? byId(db.customers, id) : undefined;
+  useBrandForRecord(customer?.brandId);
+  if (!db) return null;
+  if (!customer) return <ErrorState title="Customer not in the book" body="That record is not in the sample data for this session." />;
+  const brand = brandOf(db, customer.brandId);
+  const properties = topProperties(db, customer.id);
+  const jobs = jobsForCustomer(db, customer.id);
+  return (
+    <div>
+      <PageHeader
+        eyebrow={brand.shortName}
+        title={customer.displayName}
+        description={customer.notes}
+        actions={
+          <a className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground" href={telHref(customer.phone)}>
+            Call {formatPhone(customer.phone)}
+          </a>
+        }
+      />
+      {!customer.email ? (
+        <p className="mb-4 rounded-2xl bg-accent px-3 py-2 text-sm text-accent-foreground">Phone-only customer. Texts and calls are the contact path.</p>
+      ) : (
+        <p className="mb-4 text-sm text-muted-foreground">{customer.email}</p>
+      )}
+      <section>
+        <h2 className="font-serif text-xl font-semibold">Properties</h2>
+        {properties.length === 0 ? (
+          <div className="mt-2">
+            <EmptyState title="No property yet" body="The customer is saved. Add a street when someone has walked the job." />
+          </div>
+        ) : (
+          <ul className="mt-2 space-y-2">
+            {properties.map((property) => (
+              <li key={property.id}>
+                <PropertyCard property={property} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="mt-6">
+        <h2 className="font-serif text-xl font-semibold">Jobs</h2>
+        <ul className="mt-2 space-y-2">
+          {jobs.map((job) => (
+            <li key={job.id}>
+              <Link href={`/jobs/${job.id}`} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+                <span>
+                  <span className="block font-medium">{job.title}</span>
+                  <span className="text-sm text-muted-foreground">{propertyHeading(db, job.propertyId)}</span>
+                </span>
+                <StatusChip status={job.status} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function PropertyCard({ property }: { property: Property }) {
+  const { db } = useFieldOps();
+  if (!db) return null;
+  const access = propertyAccess(db, property.id);
+  return (
+    <Link href={`/properties/${property.id}`} className="block rounded-2xl border border-border bg-card px-4 py-3">
+      <span className="block font-medium">{property.kind === "complex" ? property.label : property.label}</span>
+      <span className="block text-sm text-muted-foreground">
+        {property.street}, {cityLine(property.city, property.state, property.postalCode)}
+      </span>
+      {access.gate ? <span className="mt-1 block text-sm">Gate {access.gate}</span> : null}
+      {property.kind === "complex" ? (
+        <span className="mt-2 block text-sm text-muted-foreground">
+          {childProperties(db, property.id).length} buildings
+        </span>
+      ) : null}
+    </Link>
+  );
+}
+
+export function PropertyDetail({ id }: { id: string }) {
+  const { db } = useFieldOps();
+  const property = db ? byId(db.properties, id) : undefined;
+  useBrandForRecord(property?.brandId);
+  if (!db) return null;
+  if (!property) return <ErrorState title="Property not found" body="That property is not in the sample book." />;
+  const customer = byId(db.customers, property.customerId);
+  const chain = propertyChain(db, property.id);
+  const access = propertyAccess(db, property.id);
+  const children = childProperties(db, property.id);
+  const jobs = jobsForProperty(db, property.id);
+  return (
+    <div>
+      <PageHeader
+        eyebrow={customer ? customerName(db, customer.id) : "Property"}
+        title={propertyHeading(db, property.id)}
+        description={access.notes || "No access note yet."}
+      />
+      <p className="text-sm text-muted-foreground">
+        {chain.map((item) => item.label).join(" / ")} · {property.street}, {cityLine(property.city, property.state, property.postalCode)}
+      </p>
+      {access.gate ? (
+        <p className="mt-3 inline-flex rounded-2xl bg-primary px-4 py-3 font-serif text-2xl text-primary-foreground">Gate {access.gate}</p>
+      ) : null}
+      {children.length > 0 ? (
+        <section className="mt-6">
+          <h2 className="font-serif text-xl font-semibold">{property.kind === "complex" ? "Buildings" : "Units"}</h2>
+          <ul className="mt-2 space-y-2">
+            {children.map((child) => (
+              <li key={child.id}>
+                <Link href={`/properties/${child.id}`} className="block rounded-2xl border border-border bg-card px-4 py-3">
+                  <span className="font-medium">{child.label}</span>
+                  <span className="mt-1 block text-sm text-muted-foreground">
+                    {childProperties(db, child.id).length > 0
+                      ? `${childProperties(db, child.id).length} units`
+                      : child.accessNotes}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <section className="mt-6">
+        <h2 className="font-serif text-xl font-semibold">History</h2>
+        {jobs.length === 0 ? (
+          <div className="mt-2">
+            <EmptyState title="No jobs on this property" body="History shows up here once a lead is tied to the property." />
+          </div>
+        ) : (
+          <ul className="mt-2 space-y-2">
+            {jobs.map((job) => (
+              <li key={job.id}>
+                <Link href={`/jobs/${job.id}`} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+                  <span>
+                    <span className="block font-medium">{job.title}</span>
+                    <span className="text-sm text-muted-foreground">{formatOfficeDate(job.createdOn)}</span>
+                  </span>
+                  <StatusChip status={job.status} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
