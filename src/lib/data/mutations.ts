@@ -1,4 +1,5 @@
 import { addDays, DEMO_TODAY, documentNumber, formatMinute } from "@/lib/format";
+import { toggleJobChecklistItem, trashEstimateLine } from "@/lib/data/office";
 import { priceLines } from "@/lib/money";
 import type {
   AiProposal,
@@ -137,12 +138,8 @@ export function sendOnMyWay(db: Database, visitId: string): { db: Database; mess
   return { db: next, message };
 }
 
-export function toggleChecklist(db: Database, itemId: string): Database {
-  const next = clone(db);
-  const item = next.checklist.find((row) => row.id === itemId);
-  if (!item) throw new Error("Checklist item was not found.");
-  item.done = !item.done;
-  return next;
+export function toggleChecklist(db: Database, itemId: string, actorId = "staff_philos"): Database {
+  return toggleJobChecklistItem(db, itemId, actorId);
 }
 
 export function addPhoto(db: Database, visitId: string, kind: "before" | "after" | "other"): Database {
@@ -305,10 +302,8 @@ export function updateLine(
   return next;
 }
 
-export function removeLine(db: Database, lineId: string): Database {
-  const next = clone(db);
-  next.estimateLines = next.estimateLines.filter((item) => item.id !== lineId);
-  return next;
+export function removeLine(db: Database, lineId: string, actorId = "staff_philos"): Database {
+  return trashEstimateLine(db, lineId, actorId);
 }
 
 export function selectOption(db: Database, estimateId: string, optionId: string): Database {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TypeToConfirm } from "@/components/delete/type-to-confirm";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -45,6 +46,7 @@ export function EstimateBuilder({ id }: { id: string }) {
   const [bookOpen, setBookOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [thinking, setThinking] = useState(false);
+  const [pendingLine, setPendingLine] = useState<EstimateLine | null>(null);
   useEffect(() => {
     if (estimate?.selectedOptionId) setOptionId(estimate.selectedOptionId);
   }, [estimate?.id, estimate?.selectedOptionId]);
@@ -187,7 +189,11 @@ export function EstimateBuilder({ id }: { id: string }) {
                       preview={preview}
                       onQty={(qty) => actions.updateLine(line.id, { qty })}
                       onPrice={(unitPriceCents) => actions.updateLine(line.id, { unitPriceCents })}
-                      onRemove={() => actions.removeLine(line.id)}
+                      onRemove={() => {
+                        const sell = lineAmountCents(line.qty, line.unitPriceCents);
+                        if (sell >= db.settings.largeDeleteThresholdCents) setPendingLine(line);
+                        else actions.removeLine(line.id).then(() => toast.success("Moved to trash")).catch(() => undefined);
+                      }}
                     />
                   ))}
                 </ul>
@@ -252,6 +258,21 @@ export function EstimateBuilder({ id }: { id: string }) {
         </aside>
       </div>
 
+      <TypeToConfirm
+        open={pendingLine != null}
+        title="Delete a large line"
+        description="This line is at or above the threshold in Settings. It moves to trash and can be restored."
+        expected={pendingLine?.name ?? ""}
+        confirmLabel="Move to trash"
+        onOpenChange={(open) => {
+          if (!open) setPendingLine(null);
+        }}
+        onConfirm={async () => {
+          if (!pendingLine) return;
+          await actions.removeLine(pendingLine.id);
+          toast.success("Moved to trash");
+        }}
+      />
       <Sheet open={bookOpen} onOpenChange={setBookOpen}>
         <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-3xl">
           <SheetHeader>
@@ -279,22 +300,20 @@ export function EstimateBuilder({ id }: { id: string }) {
               ))}
             </ul>
             <h3 className="mt-4 text-xs font-semibold tracking-wide uppercase">Items</h3>
-            <ul className="mt-2 space-y-2">
+            <ul className="mt-2 max-w-[640px] overflow-hidden rounded-xl border border-border">
               {filtered.map((item) => (
                 <li key={item.id}>
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-border px-3 py-2 text-left"
+                    className="flex w-full items-baseline gap-2 px-3 py-2 text-left odd:bg-muted/70"
                     onClick={() => {
                       if (!activeOption) return;
                       actions.addPriceBookLine(activeOption.id, item.id).then(() => toast.success("Line added"));
                     }}
                   >
-                    <span>
-                      <span className="block font-medium">{item.name}</span>
-                      <span className="text-sm text-muted-foreground">{KIND_LABEL[item.kind]} · {item.sku}</span>
-                    </span>
-                    <span className="text-sm">{formatMoney(item.unitPriceCents)}</span>
+                    <span className="font-medium">{item.name}</span>
+                    <span className="text-xs text-muted-foreground">{KIND_LABEL[item.kind]}</span>
+                    <span className="tabular-nums">{formatMoney(item.unitPriceCents)}</span>
                   </button>
                 </li>
               ))}
@@ -379,9 +398,10 @@ function LineCard({
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className={`flex justify-between ${strong ? "pt-1 text-base font-semibold" : ""}`}>
+    <div className={`flex items-baseline gap-2 ${strong ? "pt-1 text-base font-semibold" : ""}`}>
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      <span className="min-w-4 flex-1 border-b border-dotted border-border" aria-hidden />
+      <dd className="tabular-nums">{value}</dd>
     </div>
   );
 }

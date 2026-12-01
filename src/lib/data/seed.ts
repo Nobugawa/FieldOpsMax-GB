@@ -1,6 +1,9 @@
 import type {
   Assembly,
-  ChecklistItem,
+  ChecklistLog,
+  ChecklistTemplate,
+  ChecklistTemplateItem,
+  ChecklistTemplateVersion,
   Customer,
   Database,
   Estimate,
@@ -9,6 +12,8 @@ import type {
   Invoice,
   InvoiceLine,
   Job,
+  JobChecklist,
+  JobChecklistItem,
   JobEvent,
   Payment,
   Photo,
@@ -16,6 +21,7 @@ import type {
   Property,
   ReminderRule,
   Staff,
+  TrashEntry,
   Visit,
 } from "@/lib/data/types";
 
@@ -416,24 +422,161 @@ const visits: Visit[] = [
   { id: "visit_hcommon", jobId: "job_hcommon", technicianId: "staff_malik", serviceDate: "2026-12-03", startMinute: 10 * 60, endMinute: 11 * 60, status: "scheduled", arrivalWindowNote: "Walkthrough" },
 ];
 
-function checks(visitId: string, labels: string[], doneCount = 0): ChecklistItem[] {
-  return labels.map((label, sort) => ({
-    id: `${visitId}_c${sort}`,
-    visitId,
+const checklistTemplates: ChecklistTemplate[] = [
+  { id: "tpl_supply", brandId: GPPS, name: "Powder-room supply refresh", jobType: "Plumbing repair", currentVersion: 2 },
+  { id: "tpl_paint", brandId: GPPS, name: "Interior repaint", jobType: "Paint", currentVersion: 1 },
+  { id: "tpl_turn", brandId: GPFM, name: "Make-ready unit turn", jobType: "Unit turnover", currentVersion: 2 },
+];
+
+const checklistTemplateVersions: ChecklistTemplateVersion[] = [
+  { id: "tpl_supply_v1", templateId: "tpl_supply", version: 1, createdAt: "2026-11-01T10:00:00-05:00", createdById: "staff_philos", note: "First office standard." },
+  { id: "tpl_supply_v2", templateId: "tpl_supply", version: 2, createdAt: "2026-11-20T14:00:00-05:00", createdById: "staff_philos", note: "After photo is required." },
+  { id: "tpl_paint_v1", templateId: "tpl_paint", version: 1, createdAt: "2026-10-15T11:00:00-04:00", createdById: "staff_philos", note: "Hall and stair paint." },
+  { id: "tpl_turn_v1", templateId: "tpl_turn", version: 1, createdAt: "2026-08-01T09:00:00-04:00", createdById: "staff_philos", note: "Original turnover list." },
+  { id: "tpl_turn_v2", templateId: "tpl_turn", version: 2, createdAt: "2026-11-18T09:30:00-05:00", createdById: "staff_philos", note: "HVAC filter called out by name." },
+];
+
+function templateItems(versionId: string, rows: Array<[string, boolean, boolean]>): ChecklistTemplateItem[] {
+  return rows.map(([label, required, needsPhoto], sort) => ({
+    id: `${versionId}_${sort}`,
+    versionId,
     label,
-    done: sort < doneCount,
+    required,
+    needsPhoto,
     sort,
   }));
 }
 
-const checklist: ChecklistItem[] = [
-  ...checks("visit_helen", ["Water is off at the stop", "Old supply lines are out", "New stop and lines are on", "Water is back and the cabinet is dry", "After photo is in the job"], 2),
-  ...checks("visit_naomi", ["Door count matches the estimate", "Hinges swapped", "Doors close without a slam", "After photo", "Signature"], 0),
-  ...checks("visit_robert", ["Floors are covered", "First coat is dry", "Second coat on the hall", "Trim is cut in", "Photos of the landing"], 1),
-  ...checks("visit_bennett", ["Old closer removed", "New closer set", "Door speed checked", "Signature"], 0),
-  ...checks("visit_h4b", ["Unit is vacant and utilities are on", "Existing damage photographed", "Nail holes patched", "Paint touch on the marked walls", "HVAC filter replaced", "Smoke detector tested", "Lockbox closed"], 0),
-  ...checks("visit_meridian", ["Engineering notified", "Filters swapped on the north stack", "Burned lamps replaced", "After photos of the closet"], 0),
-  ...checks("visit_h9c", ["Dana confirmed access", "Water isolated", "Leak source photographed", "Resident walkthrough"], 0),
+const checklistTemplateItems: ChecklistTemplateItem[] = [
+  ...templateItems("tpl_supply_v1", [
+    ["Water is off at the stop", true, false],
+    ["Old supply lines are out", true, false],
+    ["New stop and lines are on", true, false],
+    ["Water is back and the cabinet is dry", true, false],
+  ]),
+  ...templateItems("tpl_supply_v2", [
+    ["Water is off at the stop", true, false],
+    ["Old supply lines are out", true, false],
+    ["New stop and lines are on", true, false],
+    ["Water is back and the cabinet is dry", true, false],
+    ["After photo is in the job", true, true],
+  ]),
+  ...templateItems("tpl_paint_v1", [
+    ["Floors are covered", true, false],
+    ["First coat is dry", true, false],
+    ["Second coat on the hall", true, false],
+    ["Trim is cut in", false, false],
+    ["Photos of the landing", true, true],
+  ]),
+  ...templateItems("tpl_turn_v1", [
+    ["Unit is vacant and utilities are on", true, false],
+    ["Existing damage photographed", true, true],
+    ["Nail holes patched", false, false],
+    ["Paint touch on the marked walls", false, false],
+    ["Smoke detector tested", true, false],
+    ["Lockbox closed", true, false],
+  ]),
+  ...templateItems("tpl_turn_v2", [
+    ["Unit is vacant and utilities are on", true, false],
+    ["Existing damage photographed", true, true],
+    ["Nail holes patched", false, false],
+    ["Paint touch on the marked walls", false, false],
+    ["HVAC filter replaced", true, true],
+    ["Smoke detector tested", true, false],
+    ["Lockbox closed", true, false],
+  ]),
+];
+
+function jobCopy(
+  id: string,
+  jobId: string,
+  templateId: string,
+  templateVersion: number,
+  name: string,
+  rows: Array<[string, boolean, boolean, boolean]>,
+): { list: JobChecklist; items: JobChecklistItem[] } {
+  return {
+    list: { id, jobId, templateId, templateVersion, name },
+    items: rows.map(([label, required, needsPhoto, done], sort) => ({
+      id: `${id}_${sort}`,
+      checklistId: id,
+      label,
+      required,
+      needsPhoto,
+      sort,
+      done,
+    })),
+  };
+}
+
+const helenList = jobCopy("jcl_helen", "job_helen", "tpl_supply", 2, "Powder-room supply refresh", [
+  ["Water is off at the stop", true, false, true],
+  ["Old supply lines are out", true, false, true],
+  ["New stop and lines are on", true, false, false],
+  ["Water is back and the cabinet is dry", true, false, false],
+  ["After photo is in the job", true, true, false],
+]);
+const naomiList = jobCopy("jcl_naomi", "job_naomi", "tpl_supply", 2, "Powder-room supply refresh", [
+  ["Door count matches the estimate", false, false, false],
+  ["Hinges swapped", true, false, false],
+  ["Doors close without a slam", true, false, false],
+  ["After photo", false, true, false],
+]);
+const robertList = jobCopy("jcl_robert", "job_robert", "tpl_paint", 1, "Interior repaint", [
+  ["Floors are covered", true, false, true],
+  ["First coat is dry", true, false, false],
+  ["Second coat on the hall", true, false, false],
+  ["Trim is cut in", false, false, false],
+  ["Photos of the landing", true, true, false],
+]);
+const turnList = jobCopy("jcl_h4b", "job_h4b", "tpl_turn", 2, "Make-ready unit turn", [
+  ["Unit is vacant and utilities are on", true, false, false],
+  ["Existing damage photographed", true, true, false],
+  ["Nail holes patched", false, false, false],
+  ["Paint touch on the marked walls", false, false, false],
+  ["HVAC filter replaced", true, true, true],
+  ["Smoke detector tested", true, false, false],
+  ["Lockbox closed", true, false, false],
+]);
+
+const jobChecklists: JobChecklist[] = [helenList.list, naomiList.list, robertList.list, turnList.list];
+const jobChecklistItems: JobChecklistItem[] = [
+  ...helenList.items,
+  ...naomiList.items,
+  ...robertList.items,
+  ...turnList.items,
+];
+
+const checklistLogs: ChecklistLog[] = [
+  { id: "clog_helen_1", checklistId: "jcl_helen", itemId: "jcl_helen_0", at: "2026-11-30T08:12:00-05:00", actorId: "staff_andre", action: "checked", detail: 'checked "Water is off at the stop"' },
+  { id: "clog_helen_2", checklistId: "jcl_helen", itemId: "jcl_helen_1", at: "2026-11-30T08:18:00-05:00", actorId: "staff_andre", action: "checked", detail: 'checked "Old supply lines are out"' },
+  { id: "clog_h4b", checklistId: "jcl_h4b", itemId: "jcl_h4b_4", at: "2026-12-01T15:24:00-05:00", actorId: "staff_malik", action: "checked", detail: 'checked "HVAC filter replaced"' },
+  { id: "clog_robert", checklistId: "jcl_robert", itemId: "jcl_robert_0", at: "2026-11-30T09:10:00-05:00", actorId: "staff_sofia", action: "checked", detail: 'checked "Floors are covered"' },
+];
+
+const trash: TrashEntry[] = [
+  {
+    id: "trash_caulk",
+    kind: "estimate_line",
+    label: "Painter's caulk",
+    sizeCents: 1400,
+    deletedAt: "2026-11-30T16:05:00-05:00",
+    deletedById: "staff_philos",
+    snapshot: {
+      id: "line_trashed_caulk",
+      optionId: "opt_david",
+      priceBookItemId: null,
+      assemblyId: null,
+      kind: "material",
+      name: "Painter's caulk",
+      description: "Extra tube, removed from the office copy",
+      qty: 1,
+      unit: "tube",
+      unitCostCents: 500,
+      unitPriceCents: 1400,
+      taxable: true,
+    },
+  },
 ];
 
 const photos: Photo[] = [
@@ -614,7 +757,15 @@ export const seed: Database = {
   estimateLines,
   aiProposals: [],
   visits,
-  checklist,
+  checklist: [],
+  checklistTemplates,
+  checklistTemplateVersions,
+  checklistTemplateItems,
+  jobChecklists,
+  jobChecklistItems,
+  checklistLogs,
+  trash,
+  settings: { largeDeleteThresholdCents: 25000 },
   photos,
   signatures: [],
   invoices,

@@ -100,14 +100,14 @@ export function topProperties(db: Database, customerId: string): Property[] {
 
 export function jobsForCustomer(db: Database, customerId: string): Job[] {
   return db.jobs
-    .filter((job) => job.customerId === customerId)
+    .filter((job) => job.customerId === customerId && !job.deletedAt)
     .sort((a, b) => b.createdOn.localeCompare(a.createdOn));
 }
 
 export function jobsForProperty(db: Database, propertyId: string): Job[] {
   const ids = new Set(descendantIds(db, propertyId));
   return db.jobs
-    .filter((job) => ids.has(job.propertyId))
+    .filter((job) => ids.has(job.propertyId) && !job.deletedAt)
     .sort((a, b) => b.createdOn.localeCompare(a.createdOn));
 }
 

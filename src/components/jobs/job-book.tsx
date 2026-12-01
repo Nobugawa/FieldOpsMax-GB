@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { JobChecklistPanel } from "@/components/checklists/job-checklist";
+import { TypeToConfirm } from "@/components/delete/type-to-confirm";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusChip } from "@/components/status-chip";
 import { EmptyState, ErrorState } from "@/components/states";
@@ -10,9 +14,12 @@ import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
 import {
   brandOf,
   byId,
+  chosenOption,
   customerName,
   estimatesForJob,
+  invoiceMath,
   invoicesForJob,
+  optionTotals,
   propertyHeading,
   propertyStreet,
 } from "@/lib/data/selectors";
@@ -30,7 +37,7 @@ export function JobList() {
   const jobs = useMemo(() => {
     if (!db) return [];
     return db.jobs
-      .filter((job) => job.brandId === activeBrandId)
+      .filter((job) => job.brandId === activeBrandId && !job.deletedAt)
       .filter((job) => {
         if (bucket === "estimates") return job.status === "lead" || job.status === "estimate";
         if (bucket === "working") return ["approved", "scheduled", "en_route", "arrived", "in_progress"].includes(job.status);
@@ -101,8 +108,10 @@ export function JobList() {
 }
 
 export function JobDetail({ id }: { id: string }) {
-  const { db } = useFieldOps();
+  const { db, actions, sessionStaffId } = useFieldOps();
+  const router = useRouter();
   const job = db ? byId(db.jobs, id) : undefined;
+  const [confirmJob, setConfirmJob] = useState(false);
   useBrandForRecord(job?.brandId);
   if (!db) return null;
   if (!job) return <ErrorState title="Job not found" body="That job is not in the sample book." />;
@@ -135,6 +144,38 @@ export function JobDetail({ id }: { id: string }) {
         </Info>
         <Info label="Office notes" body={job.internalNotes} />
       </div>
+
+      <JobChecklistPanel jobId={job.id} actorId={sessionStaffId} />
+      <div className="mt-4">
+        <Button
+          variant="outline"
+          className="h-10"
+          onClick={() => {
+            const size = jobWorth(db, job.id);
+            if (size >= db.settings.largeDeleteThresholdCents) setConfirmJob(true);
+            else actions.trashJob(job.id).then(() => {
+              toast.success("Job moved to trash");
+              router.push("/jobs");
+            });
+          }}
+        >
+          Delete job
+        </Button>
+      </div>
+      <TypeToConfirm
+        open={confirmJob}
+        title={`Delete ${job.title}`}
+        description="This is at or above the large-delete threshold. The job moves to trash and can be restored."
+        expected={job.title}
+        confirmLabel="Move to trash"
+        onOpenChange={setConfirmJob}
+        onConfirm={() =>
+          actions.trashJob(job.id).then(() => {
+            toast.success("Job moved to trash");
+            router.push("/jobs");
+          })
+        }
+      />
 
       <div className="mt-4 flex flex-wrap gap-2">
         {estimates.map((estimate) => (
@@ -198,6 +239,19 @@ function Info({ label, body, children }: { label: string; body: string; children
       {children}
     </div>
   );
+}
+
+function jobWorth(db: NonNullable<ReturnType<typeof useFieldOps>["db"]>, jobId: string): number {
+  const invoices = invoicesForJob(db, jobId);
+  if (invoices.length > 0) {
+    return Math.max(...invoices.map((invoice) => invoiceMath(db, invoice).totals.totalCents));
+  }
+  const estimates = estimatesForJob(db, jobId);
+  const totals = estimates.map((estimate) => {
+    const option = chosenOption(db, estimate);
+    return option ? optionTotals(db, option.id, estimate.taxRate).totalCents : 0;
+  });
+  return totals.length ? Math.max(...totals) : 0;
 }
 
 function tone(name: string) {

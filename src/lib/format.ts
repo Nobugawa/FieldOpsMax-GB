@@ -65,6 +65,21 @@ export function cityLine(city: string, state: string, postal: string): string {
   return `${city}, ${state} ${postal}`;
 }
 
+/** Dec 1 2026 3:24 PM ET */
+export function formatEt(iso: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: OFFICE_TZ,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(new Date(iso));
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("month")} ${get("day")} ${get("year")} ${get("hour")}:${get("minute")} ${get("dayPeriod")} ET`;
+}
+
 export function formatStamp(iso: string): string {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",

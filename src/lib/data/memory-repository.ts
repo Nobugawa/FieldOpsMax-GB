@@ -20,6 +20,17 @@ import {
   toggleChecklist,
   updateLine,
 } from "@/lib/data/mutations";
+import {
+  addJobChecklistItem,
+  emptyTrash,
+  moveJobChecklistItem,
+  restoreTrash,
+  rewordJobChecklistItem,
+  saveChecklistTemplate,
+  setLargeDeleteThreshold,
+  trashChecklistItem,
+  trashJob,
+} from "@/lib/data/office";
 import type { FieldOpsRepository } from "@/lib/data/repository";
 import { seed } from "@/lib/data/seed";
 
@@ -37,8 +48,8 @@ export function createMemoryRepository(): FieldOpsRepository {
     async sendOnMyWay(db, visitId) {
       return sendOnMyWay(db, visitId);
     },
-    async toggleChecklist(db, itemId) {
-      return toggleChecklist(db, itemId);
+    async toggleChecklist(db, itemId, actorId) {
+      return toggleChecklist(db, itemId, actorId);
     },
     async addPhoto(db, visitId, kind) {
       return addPhoto(db, visitId, kind);
@@ -58,8 +69,35 @@ export function createMemoryRepository(): FieldOpsRepository {
     async updateLine(db, lineId, patch) {
       return updateLine(db, lineId, patch);
     },
-    async removeLine(db, lineId) {
-      return removeLine(db, lineId);
+    async removeLine(db, lineId, actorId) {
+      return removeLine(db, lineId, actorId);
+    },
+    async trashJob(db, jobId, actorId) {
+      return trashJob(db, jobId, actorId);
+    },
+    async trashChecklistItem(db, itemId, actorId) {
+      return trashChecklistItem(db, itemId, actorId);
+    },
+    async restoreTrash(db, trashId) {
+      return restoreTrash(db, trashId);
+    },
+    async emptyTrash(db) {
+      return emptyTrash(db);
+    },
+    async addJobChecklistItem(db, checklistId, label, actorId) {
+      return addJobChecklistItem(db, checklistId, label, actorId);
+    },
+    async rewordJobChecklistItem(db, itemId, label, actorId) {
+      return rewordJobChecklistItem(db, itemId, label, actorId);
+    },
+    async moveJobChecklistItem(db, itemId, direction, actorId) {
+      return moveJobChecklistItem(db, itemId, direction, actorId);
+    },
+    async saveChecklistTemplate(db, input) {
+      return saveChecklistTemplate(db, input);
+    },
+    async setLargeDeleteThreshold(db, cents) {
+      return setLargeDeleteThreshold(db, cents);
     },
     async selectOption(db, estimateId, optionId) {
       return selectOption(db, estimateId, optionId);

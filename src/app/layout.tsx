@@ -1,19 +1,8 @@
 import type { Metadata } from "next";
-import { Fraunces, Outfit } from "next/font/google";
 import { VersionFooter } from "@/components/shell/version-footer";
 import { Toaster } from "@/components/ui/sonner";
 import { FieldOpsProvider } from "@/lib/data/store";
 import "./globals.css";
-
-const outfit = Outfit({
-  subsets: ["latin"],
-  variable: "--font-outfit",
-});
-
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-fraunces",
-});
 
 export const metadata: Metadata = {
   title: {
@@ -26,8 +15,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-brand="gpps" className={`${outfit.variable} ${fraunces.variable} h-full`}>
-      <body className="min-h-full antialiased">
+    <html lang="en" data-brand="gpps" className="h-full">
+      <body className="min-h-full antialiased" style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
         <FieldOpsProvider>
           {children}
           <VersionFooter />

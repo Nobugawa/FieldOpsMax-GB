@@ -29,11 +29,13 @@ type FieldOpsValue = {
   setActiveBrandId: (brandId: string) => void;
   lockBrand: (brandId: string | null) => void;
   displayBrandId: string;
+  sessionStaffId: string;
+  setSessionStaffId: (staffId: string) => void;
   actions: {
     rescheduleVisit: (input: RescheduleInput) => Promise<void>;
     setVisitStatus: (visitId: string, status: VisitStatus) => Promise<void>;
     sendOnMyWay: (visitId: string) => Promise<string>;
-    toggleChecklist: (itemId: string) => Promise<void>;
+    toggleChecklist: (itemId: string, actorId?: string) => Promise<void>;
     addPhoto: (visitId: string, kind: Photo["kind"]) => Promise<void>;
     saveSignature: (visitId: string, signedName: string, dataUrl: string) => Promise<void>;
     createCustomer: (input: NewCustomerInput) => Promise<string | null>;
@@ -41,6 +43,22 @@ type FieldOpsValue = {
     addAssembly: (optionId: string, assemblyId: string) => Promise<void>;
     updateLine: (lineId: string, patch: { qty?: number; unitPriceCents?: number }) => Promise<void>;
     removeLine: (lineId: string) => Promise<void>;
+    trashJob: (jobId: string) => Promise<void>;
+    trashChecklistItem: (itemId: string, actorId?: string) => Promise<void>;
+    restoreTrash: (trashId: string) => Promise<void>;
+    emptyTrash: () => Promise<void>;
+    addJobChecklistItem: (checklistId: string, label: string, actorId?: string) => Promise<void>;
+    rewordJobChecklistItem: (itemId: string, label: string, actorId?: string) => Promise<void>;
+    moveJobChecklistItem: (itemId: string, direction: -1 | 1, actorId?: string) => Promise<void>;
+    saveChecklistTemplate: (input: {
+      templateId: string | null;
+      brandId: string;
+      name: string;
+      jobType: string;
+      note: string;
+      items: { label: string; required: boolean; needsPhoto: boolean }[];
+    }) => Promise<void>;
+    setLargeDeleteThreshold: (cents: number) => Promise<void>;
     selectOption: (estimateId: string, optionId: string) => Promise<void>;
     sendEstimate: (estimateId: string) => Promise<void>;
     approveEstimate: (estimateId: string) => Promise<void>;
@@ -61,6 +79,7 @@ export function FieldOpsProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [activeBrandId, setActiveBrandId] = useState("brand_gpps");
   const [lockedBrandId, setLockedBrandId] = useState<string | null>(null);
+  const [sessionStaffId, setSessionStaffId] = useState("staff_philos");
 
   useEffect(() => {
     let cancelled = false;
@@ -98,7 +117,8 @@ export function FieldOpsProvider({ children }: { children: ReactNode }) {
         const result = await run((current) => repo.sendOnMyWay(current, visitId), (next) => next.db);
         return result.message;
       },
-      toggleChecklist: (itemId) => run((current) => repo.toggleChecklist(current, itemId), (next) => next).then(() => undefined),
+      toggleChecklist: (itemId, actorId) =>
+        run((current) => repo.toggleChecklist(current, itemId, actorId ?? sessionStaffId), (next) => next).then(() => undefined),
       addPhoto: (visitId, kind) => run((current) => repo.addPhoto(current, visitId, kind), (next) => next).then(() => undefined),
       saveSignature: (visitId, signedName, dataUrl) =>
         run((current) => repo.saveSignature(current, visitId, signedName, dataUrl), (next) => next).then(() => undefined),
@@ -112,7 +132,23 @@ export function FieldOpsProvider({ children }: { children: ReactNode }) {
       addAssembly: (optionId, assemblyId) =>
         run((current) => repo.addAssembly(current, optionId, assemblyId), (next) => next).then(() => undefined),
       updateLine: (lineId, patch) => run((current) => repo.updateLine(current, lineId, patch), (next) => next).then(() => undefined),
-      removeLine: (lineId) => run((current) => repo.removeLine(current, lineId), (next) => next).then(() => undefined),
+      removeLine: (lineId) =>
+        run((current) => repo.removeLine(current, lineId, sessionStaffId), (next) => next).then(() => undefined),
+      trashJob: (jobId) => run((current) => repo.trashJob(current, jobId, sessionStaffId), (next) => next).then(() => undefined),
+      trashChecklistItem: (itemId, actorId) =>
+        run((current) => repo.trashChecklistItem(current, itemId, actorId ?? sessionStaffId), (next) => next).then(() => undefined),
+      restoreTrash: (trashId) => run((current) => repo.restoreTrash(current, trashId), (next) => next).then(() => undefined),
+      emptyTrash: () => run((current) => repo.emptyTrash(current), (next) => next).then(() => undefined),
+      addJobChecklistItem: (checklistId, label, actorId) =>
+        run((current) => repo.addJobChecklistItem(current, checklistId, label, actorId ?? sessionStaffId), (next) => next).then(() => undefined),
+      rewordJobChecklistItem: (itemId, label, actorId) =>
+        run((current) => repo.rewordJobChecklistItem(current, itemId, label, actorId ?? sessionStaffId), (next) => next).then(() => undefined),
+      moveJobChecklistItem: (itemId, direction, actorId) =>
+        run((current) => repo.moveJobChecklistItem(current, itemId, direction, actorId ?? sessionStaffId), (next) => next).then(() => undefined),
+      saveChecklistTemplate: (input) =>
+        run((current) => repo.saveChecklistTemplate(current, { ...input, actorId: sessionStaffId }), (next) => next).then(() => undefined),
+      setLargeDeleteThreshold: (cents) =>
+        run((current) => repo.setLargeDeleteThreshold(current, cents), (next) => next).then(() => undefined),
       selectOption: (estimateId, optionId) =>
         run((current) => repo.selectOption(current, estimateId, optionId), (next) => next).then(() => undefined),
       sendEstimate: (estimateId) => run((current) => repo.sendEstimate(current, estimateId), (next) => next).then(() => undefined),
@@ -135,7 +171,7 @@ export function FieldOpsProvider({ children }: { children: ReactNode }) {
       setReminder: (reminderId, enabled) =>
         run((current) => repo.setReminder(current, reminderId, enabled), (next) => next).then(() => undefined),
     }),
-    [repo, run],
+    [repo, run, sessionStaffId],
   );
 
   const value = useMemo<FieldOpsValue>(
@@ -148,9 +184,11 @@ export function FieldOpsProvider({ children }: { children: ReactNode }) {
       setActiveBrandId,
       lockBrand: setLockedBrandId,
       displayBrandId: lockedBrandId ?? activeBrandId,
+      sessionStaffId,
+      setSessionStaffId,
       actions,
     }),
-    [actions, activeBrandId, db, error, lockedBrandId],
+    [actions, activeBrandId, db, error, lockedBrandId, sessionStaffId],
   );
 
   return <FieldOpsContext.Provider value={value}>{children}</FieldOpsContext.Provider>;

@@ -145,6 +145,8 @@ export type Job = {
   source: "phone" | "referral" | "repeat" | "canvass" | "manager";
   primaryStaffId: string | null;
   createdOn: string;
+  /** Set when the job is in the trash. */
+  deletedAt?: string | null;
 };
 
 export type JobEventKind =
@@ -275,6 +277,88 @@ export type ChecklistItem = {
   sort: number;
 };
 
+export type OfficeSettings = {
+  /** Deletes at or above this sell amount ask the user to type a name or code. */
+  largeDeleteThresholdCents: number;
+};
+
+export type ChecklistTemplate = {
+  id: string;
+  brandId: string;
+  name: string;
+  jobType: string;
+  currentVersion: number;
+};
+
+export type ChecklistTemplateVersion = {
+  id: string;
+  templateId: string;
+  version: number;
+  createdAt: string;
+  createdById: string;
+  note: string;
+};
+
+export type ChecklistTemplateItem = {
+  id: string;
+  versionId: string;
+  label: string;
+  required: boolean;
+  needsPhoto: boolean;
+  sort: number;
+};
+
+/** A job's own copy of one template version. Edits here do not change the standard. */
+export type JobChecklist = {
+  id: string;
+  jobId: string;
+  templateId: string | null;
+  templateVersion: number | null;
+  name: string;
+};
+
+export type JobChecklistItem = {
+  id: string;
+  checklistId: string;
+  label: string;
+  required: boolean;
+  needsPhoto: boolean;
+  sort: number;
+  done: boolean;
+};
+
+export type ChecklistLogAction =
+  | "checked"
+  | "unchecked"
+  | "added"
+  | "removed"
+  | "reworded"
+  | "reordered"
+  | "copied";
+
+export type ChecklistLog = {
+  id: string;
+  checklistId: string;
+  itemId: string | null;
+  at: string;
+  actorId: string;
+  action: ChecklistLogAction;
+  /** Phrase after the person's name, e.g. checked "HVAC filter replaced". */
+  detail: string;
+};
+
+export type TrashKind = "estimate_line" | "job_checklist_item" | "job";
+
+export type TrashEntry = {
+  id: string;
+  kind: TrashKind;
+  label: string;
+  sizeCents: number;
+  deletedAt: string;
+  deletedById: string;
+  snapshot: EstimateLine | JobChecklistItem | { jobId: string };
+};
+
 export type Photo = {
   id: string;
   jobId: string;
@@ -360,6 +444,14 @@ export type Database = {
   aiProposals: AiProposal[];
   visits: Visit[];
   checklist: ChecklistItem[];
+  checklistTemplates: ChecklistTemplate[];
+  checklistTemplateVersions: ChecklistTemplateVersion[];
+  checklistTemplateItems: ChecklistTemplateItem[];
+  jobChecklists: JobChecklist[];
+  jobChecklistItems: JobChecklistItem[];
+  checklistLogs: ChecklistLog[];
+  trash: TrashEntry[];
+  settings: OfficeSettings;
   photos: Photo[];
   signatures: Signature[];
   invoices: Invoice[];

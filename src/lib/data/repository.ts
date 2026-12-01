@@ -20,7 +20,7 @@ export interface FieldOpsRepository {
   rescheduleVisit(db: Database, input: RescheduleInput): Promise<Database>;
   setVisitStatus(db: Database, visitId: string, status: VisitStatus): Promise<Database>;
   sendOnMyWay(db: Database, visitId: string): Promise<{ db: Database; message: string }>;
-  toggleChecklist(db: Database, itemId: string): Promise<Database>;
+  toggleChecklist(db: Database, itemId: string, actorId: string): Promise<Database>;
   addPhoto(db: Database, visitId: string, kind: Photo["kind"]): Promise<Database>;
   saveSignature(
     db: Database,
@@ -36,7 +36,27 @@ export interface FieldOpsRepository {
     lineId: string,
     patch: { qty?: number; unitPriceCents?: number },
   ): Promise<Database>;
-  removeLine(db: Database, lineId: string): Promise<Database>;
+  removeLine(db: Database, lineId: string, actorId: string): Promise<Database>;
+  trashJob(db: Database, jobId: string, actorId: string): Promise<Database>;
+  trashChecklistItem(db: Database, itemId: string, actorId: string): Promise<Database>;
+  restoreTrash(db: Database, trashId: string): Promise<Database>;
+  emptyTrash(db: Database): Promise<Database>;
+  addJobChecklistItem(db: Database, checklistId: string, label: string, actorId: string): Promise<Database>;
+  rewordJobChecklistItem(db: Database, itemId: string, label: string, actorId: string): Promise<Database>;
+  moveJobChecklistItem(db: Database, itemId: string, direction: -1 | 1, actorId: string): Promise<Database>;
+  saveChecklistTemplate(
+    db: Database,
+    input: {
+      templateId: string | null;
+      brandId: string;
+      name: string;
+      jobType: string;
+      note: string;
+      items: { label: string; required: boolean; needsPhoto: boolean }[];
+      actorId: string;
+    },
+  ): Promise<Database>;
+  setLargeDeleteThreshold(db: Database, cents: number): Promise<Database>;
   selectOption(db: Database, estimateId: string, optionId: string): Promise<Database>;
   sendEstimate(db: Database, estimateId: string): Promise<Database>;
   approveEstimate(db: Database, estimateId: string): Promise<Database>;

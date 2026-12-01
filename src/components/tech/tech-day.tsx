@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { JobChecklistPanel } from "@/components/checklists/job-checklist";
 import { PageHeader } from "@/components/shell/page-header";
 import { useFieldOps } from "@/lib/data/store";
 import {
@@ -78,7 +79,6 @@ function StopCard({ visitId, index, travel }: { visitId: string; index: number; 
   if (!job) return null;
   const customer = byId(db.customers, job.customerId);
   const access = propertyAccess(db, job.propertyId);
-  const items = db.checklist.filter((item) => item.visitId === visit.id).sort((a, b) => a.sort - b.sort);
   const photos = db.photos.filter((photo) => photo.visitId === visit.id);
   const signature = db.signatures.find((item) => item.visitId === visit.id);
   const invoice = invoicesForJob(db, job.id).find((item) => invoiceMath(db, item).balanceCents > 0);
@@ -105,22 +105,7 @@ function StopCard({ visitId, index, travel }: { visitId: string; index: number; 
       {access.notes ? <p className="mt-2 text-sm">{access.notes}</p> : null}
       {customer ? <p className="mt-2 text-sm">{formatPhone(customer.phone)}</p> : null}
 
-      <h3 className="mt-4 text-sm font-semibold">Checklist</h3>
-      <ul className="mt-2 space-y-2">
-        {items.map((item) => (
-          <li key={item.id}>
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1 size-4"
-                checked={item.done}
-                onChange={() => actions.toggleChecklist(item.id)}
-              />
-              {item.label}
-            </label>
-          </li>
-        ))}
-      </ul>
+      <JobChecklistPanel jobId={job.id} actorId={visit.technicianId} />
 
       <h3 className="mt-4 text-sm font-semibold">Photos</h3>
       <div className="mt-2 flex gap-2">

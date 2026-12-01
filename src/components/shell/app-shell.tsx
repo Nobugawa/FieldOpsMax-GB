@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, ClipboardList, House, Receipt, Smartphone, Users } from "lucide-react";
+import { CalendarDays, ClipboardList, House, Receipt, Settings, Smartphone, Users } from "lucide-react";
 import { cn } from "cn";
 import { BrandMark } from "@/components/brand-mark";
 import { useFieldOps } from "@/lib/data/store";
@@ -16,6 +16,7 @@ const NAV = [
   { href: "/customers", label: "People", icon: Users, mobile: true },
   { href: "/invoices", label: "Money", icon: Receipt, mobile: true },
   { href: "/tech", label: "Field", icon: Smartphone, mobile: true },
+  { href: "/settings", label: "Settings", icon: Settings, mobile: true },
 ];
 
 function active(pathname: string, href: string) {
@@ -94,7 +95,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </ul>
         </nav>
-        <main id="main" className="px-4 pt-4 pb-28 md:px-8 md:pt-6 md:pb-16">
+        <main id="main" className="mx-auto w-full max-w-[840px] px-4 pt-4 pb-28 md:px-8 md:pt-6 md:pb-16">
           {error ? (
             <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
               <p>{error}</p>
@@ -110,7 +111,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-label="Office"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pr-16 backdrop-blur md:hidden"
       >
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-6">
           {NAV.filter((item) => item.mobile).map((item) => {
             const Icon = item.icon;
             const on = active(pathname, item.href);
