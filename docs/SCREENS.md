@@ -21,7 +21,7 @@ Field Ops Max v1.0.0. Routes below are the clickable prototype. On GitHub Pages 
 | Settings | `/settings` | Large-delete threshold, who you are working as, links to words, checklists, and trash |
 | Words and labels | `/settings/terminology` | Tenant terms, singular and plural, presets, and number prefixes |
 | Sign-in and security | `/settings/security` | Tenant login methods and authenticator policy. Mock only |
-| Sign in | `/login` | Email magic link and 6-digit code through Supabase. Google is shown and not available yet |
+| Sign in | `/login` | Required when there is no session. Email link, 6-digit code, or Explore demo data. Google is shown and not available yet |
 | Diagnostics | `/settings/diagnostics` | Canvass membership, sync, and column mismatch notes |
 | Checklist library | `/settings/checklists` | Standard templates, versions, and history. Office only for edits |
 | Trash | `/settings/trash` | Restore deleted items. Empty trash asks you to type EMPTY |

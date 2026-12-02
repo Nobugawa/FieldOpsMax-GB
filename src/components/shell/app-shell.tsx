@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarDays, ClipboardList, House, Map, Receipt, Settings, Smartphone, Users } from "lucide-react";
+import { AccountMenu, AccountNavBlock } from "@/components/shell/account-menu";
+import { useSession } from "@/lib/supabase/auth";
 import { cn } from "cn";
 import { BrandMark } from "@/components/brand-mark";
 import { useFieldOps } from "@/lib/data/store";
@@ -30,6 +32,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { db, displayBrandId, activeBrandId, setActiveBrandId, error, clearError } = useFieldOps();
   const { t } = useTerms();
+  const { demo, email, exitDemo } = useSession();
   const items = NAV.map((item) => ({
     ...item,
     label: item.term === "money" ? t("money") : item.term ? t(item.term, "plural") : item.label,
@@ -54,7 +57,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link href="/" className="min-w-0 rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50">
             {brand ? <BrandMark brand={brand} /> : <span className="text-sm">Field Ops Max</span>}
           </Link>
-          <div className="ml-auto flex rounded-full bg-muted p-1" role="group" aria-label="Brand">
+          <div className="ml-auto flex items-center gap-2">
+          <div className="flex rounded-full bg-muted p-1" role="group" aria-label="Brand">
             {db?.brands.map((item) => {
               const selected = item.id === activeBrandId;
               return (
@@ -73,7 +77,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
           </div>
+          <AccountMenu />
+          </div>
         </div>
+        {demo && !email ? (
+          <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-[#f3e6c8] px-4 py-2 text-sm">
+            Demo data — sign in to see your list.
+            <button type="button" className="font-medium underline" onClick={exitDemo}>Exit demo</button>
+          </p>
+        ) : null}
       </header>
       <div className="md:grid md:grid-cols-[13.5rem_minmax(0,1fr)]">
         <nav aria-label="Office" className="hidden border-r border-border px-3 py-4 md:block">
@@ -101,6 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
           </ul>
+          <AccountNavBlock />
         </nav>
         <main id="main" className="mx-auto w-full max-w-[840px] px-4 pt-4 pb-28 md:px-8 md:pt-6 md:pb-16">
           {error ? (
@@ -138,6 +151,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </li>
             );
           })}
+          <li>
+            <AccountMenu compact side="top" />
+          </li>
         </ul>
       </nav>
     </div>

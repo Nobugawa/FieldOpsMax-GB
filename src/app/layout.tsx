@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { FieldOpsProvider } from "@/lib/data/store";
 import { AuthPolicyProvider } from "@/lib/auth-policy-context";
 import { CanvassProvider } from "@/lib/canvass/store";
+import { AuthGate } from "@/components/auth/auth-gate";
 import { SupabaseAuthProvider } from "@/lib/supabase/auth";
 import { TerminologyProvider } from "@/lib/terminology-context";
 import "./globals.css";
@@ -26,7 +27,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <SupabaseAuthProvider>
           <CanvassProvider>
           <FieldOpsProvider>
-            {children}
+            <AuthGate>{children}</AuthGate>
             <VersionFooter />
             <Toaster position="top-center" />
           </FieldOpsProvider>
