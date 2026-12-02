@@ -7,7 +7,8 @@ Field Ops Max v1.0.0. Routes below are the clickable prototype. On GitHub Pages 
 | Dashboard | `/` | November collections for GPPS and GPFM, open estimates, overdue balance, today's stops for the active brand |
 | Today / Schedule | `/schedule` | Day and week, technician lanes, drag or tap to reschedule, travel hints, mock on-my-way text |
 | Customers | `/customers` | Search, phone-only customers, save a customer with a phone number |
-| Customer | `/customers/cust_lena` | Two properties and job history. `cust_helen` is phone-only |
+| Customer | `/customers/cust_lena` | Two properties and job history. `cust_helen` is phone-only. Signed-in customers open at `/customers/record?id=` |
+| Branding | `/settings/branding` | Upload a GPPS or GPFM logo. Requires `docs/brand-logo.sql` before the path can be saved |
 | Property | `/properties/prop_harbor` | Complex → buildings → units. `prop_unit_4b` has turnover history |
 | Jobs | `/jobs` | Filter all, open estimates, in motion, closed. `?bucket=estimates` opens the estimate bucket |
 | Job | `/jobs/job_helen` | Status chips and a timeline of lead, estimate, visit, photo. `job_marcus` links the good/better/best estimate |

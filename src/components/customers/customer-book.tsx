@@ -18,7 +18,9 @@ import {
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusChip } from "@/components/status-chip";
 import { EmptyState, ErrorState } from "@/components/states";
+import { LiveCustomerList, labelize } from "@/components/customers/live-customers";
 import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
+import { useSession } from "@/lib/supabase/auth";
 import { useTerms } from "@/lib/terminology-context";
 import { SEEDED_CUSTOMER_IDS } from "@/lib/data/seed";
 import {
@@ -38,17 +40,24 @@ import { cityLine, formatOfficeDate, formatPhone, telHref } from "@/lib/format";
 import type { Property } from "@/lib/data/types";
 
 export function CustomerList() {
+  const { session, demo } = useSession();
   const { db, activeBrandId, actions, error } = useFieldOps();
   const { t } = useTerms();
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [accountType, setAccountType] = useState("all");
+  const [status, setStatus] = useState("all");
   const [open, setOpen] = useState(false);
   const [inlineId, setInlineId] = useState<string | null>(null);
   const [form, setForm] = useState({ displayName: "", phone: "", email: "", city: "" });
+  if (session && !demo) return <LiveCustomerList />;
   if (!db) return null;
   const brand = brandOf(db, activeBrandId);
   const needle = query.trim().toLowerCase();
   const rows = customersForBrand(db, activeBrandId).filter((customer) => {
+    const profile = mockAccount(customer.id);
+    if (accountType !== "all" && profile.accountType !== accountType) return false;
+    if (status !== "all" && profile.status !== status) return false;
     if (!needle) return true;
     const hay = `${customer.displayName} ${customer.phone} ${customer.email ?? ""}`.toLowerCase();
     return hay.includes(needle);
@@ -99,6 +108,12 @@ export function CustomerList() {
         placeholder="Name or phone"
         className="h-11"
       />
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <Filter label="Account type" value={accountType} onChange={setAccountType} options={[["all", "All types"], ["residential", "Residential"], ["commercial", "Commercial"]]} />
+        <Filter label="Status" value={status} onChange={setStatus} options={[["all", "All statuses"], ["active", "Active"], ["inactive", "Inactive"], ["prospect", "Prospect"], ["lost", "Lost"], ["do_not_service", "Do not service"]]} />
+        <Filter label="Brand" value={brand.code} onChange={() => undefined} options={[[brand.code, brand.shortName]]} />
+        <Filter label="Needs review" value="all" onChange={() => undefined} options={[["all", "All"], ["yes", "Needs review"]]} />
+      </div>
       <ul className="mt-4 space-y-2">
         {rows.length === 0 ? (
           <li>
@@ -115,7 +130,7 @@ export function CustomerList() {
                 <span>
                   <span className="block font-medium">{customer.displayName}</span>
                   <span className="block text-sm text-muted-foreground">
-                    {formatPhone(customer.phone)}
+                    {labelize(mockAccount(customer.id).accountType)} · {formatPhone(customer.phone)}
                     {customer.email ? "" : " · Phone only"}
                   </span>
                 </span>
@@ -162,6 +177,25 @@ export function CustomerList() {
   );
 }
 
+function Filter({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: string[][] }) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span>{label}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value)} className="h-11 rounded-lg px-2">
+        {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function mockAccount(id: string): { accountType: string; subtype: string; status: string; needsReview: boolean; reasons: string[]; brands: string[] } {
+  if (id === "cust_harbor") return { accountType: "commercial", subtype: "property_manager", status: "active", needsReview: true, reasons: ["Confirm who receives the bill"], brands: ["GPFM", "GPPS"] };
+  if (id === "cust_meridian") return { accountType: "commercial", subtype: "landlord", status: "active", needsReview: false, reasons: [], brands: ["GPFM"] };
+  if (id === "cust_lena") return { accountType: "commercial", subtype: "landlord", status: "active", needsReview: false, reasons: [], brands: ["GPPS"] };
+  if (id === "cust_jill") return { accountType: "residential", subtype: "", status: "lost", needsReview: false, reasons: [], brands: ["GPPS"] };
+  return { accountType: "residential", subtype: "", status: "active", needsReview: false, reasons: [], brands: ["GPPS"] };
+}
+
 function Field({ label, id, children }: { label: string; id: string; children: ReactNode }) {
   return (
     <div className="grid gap-1.5">
@@ -179,6 +213,7 @@ export function CustomerDetail({ id }: { id: string }) {
   if (!db) return null;
   if (!customer) return <ErrorState title={`${t("customer")} not in the book`} body="That record is not in the sample data for this session." />;
   const brand = brandOf(db, customer.brandId);
+  const profile = mockAccount(customer.id);
   const properties = topProperties(db, customer.id);
   const jobs = jobsForCustomer(db, customer.id);
   return (
@@ -193,6 +228,22 @@ export function CustomerDetail({ id }: { id: string }) {
           </a>
         }
       />
+      {profile.needsReview ? (
+        <p role="status" className="mb-4 rounded-2xl bg-[#f3e6c8] px-3 py-2 text-sm">Needs review: {profile.reasons.join(", ") || "Check this account."}</p>
+      ) : null}
+      <dl className="mb-4 grid gap-2 text-sm sm:grid-cols-2">
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Type</dt><dd>{labelize(profile.accountType)}</dd></div>
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Subtype</dt><dd>{labelize(profile.subtype)}</dd></div>
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Status</dt><dd>{labelize(profile.status)}</dd></div>
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Brands</dt><dd>{profile.brands.join(", ")}</dd></div>
+      </dl>
+      <section className="mb-4">
+        <h2 className="text-xl font-semibold">Contacts</h2>
+        <p className="mt-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+          <span className="font-medium">{customer.displayName} · Primary</span>
+          <span className="mt-1 block text-muted-foreground">{formatPhone(customer.phone)}{customer.email ? ` · ${customer.email}` : ""}</span>
+        </p>
+      </section>
       {!customer.email ? (
         <p className="mb-4 rounded-2xl bg-accent px-3 py-2 text-sm text-accent-foreground">Phone-only customer. Texts and calls are the contact path.</p>
       ) : (

@@ -33,6 +33,10 @@ export function SettingsHome() {
         description="Trash, checklist standards, and the size that makes a delete ask you to type a name."
       />
       <div className="grid max-w-[720px] gap-3">
+        <Link href="/settings/branding" className="rounded-2xl border border-border bg-card px-4 py-3">
+          <span className="font-medium">Branding</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Logo for GPPS and GPFM. Shown in the header when you are signed in.</span>
+        </Link>
         <Link href="/settings/security" className="rounded-2xl border border-border bg-card px-4 py-3">
           <span className="font-medium">Sign-in and security</span>
           <span className="mt-1 block text-sm text-muted-foreground">Email, magic link, one-time codes, Google, and authenticator rules. Mock only.</span>

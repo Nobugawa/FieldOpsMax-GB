@@ -92,7 +92,7 @@ function Select({ label, value, onChange, options }: { label: string; value: str
   return (
     <label className="grid gap-1">
       <span>{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)} className="h-10 rounded-lg border border-input bg-background px-2">
+      <select value={value} onChange={(event) => onChange(event.target.value)} className="h-10 rounded-lg border border-[#5c564c] bg-white px-2 text-foreground">
         {options.map((option) => <option key={option}>{option}</option>)}
       </select>
     </label>

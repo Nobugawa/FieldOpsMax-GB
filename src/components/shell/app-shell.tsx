@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarDays, ClipboardList, House, Map, Receipt, Settings, Smartphone, Users } from "lucide-react";
 import { AccountMenu, AccountNavBlock } from "@/components/shell/account-menu";
+import { useBrandLogos } from "@/components/shell/use-brand-logos";
 import { useSession } from "@/lib/supabase/auth";
 import { cn } from "cn";
 import { BrandMark } from "@/components/brand-mark";
@@ -33,6 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { db, displayBrandId, activeBrandId, setActiveBrandId, error, clearError } = useFieldOps();
   const { t } = useTerms();
   const { demo, email, exitDemo } = useSession();
+  const logos = useBrandLogos();
   const items = NAV.map((item) => ({
     ...item,
     label: item.term === "money" ? t("money") : item.term ? t(item.term, "plural") : item.label,
@@ -55,7 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
         <div className="flex items-center gap-3 px-4 py-3 md:px-6">
           <Link href="/" className="min-w-0 rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50">
-            {brand ? <BrandMark brand={brand} /> : <span className="text-sm">Field Ops Max</span>}
+            {brand ? <BrandMark brand={brand} logoUrl={logos[brand.code]} /> : <span className="text-sm">Field Ops Max</span>}
           </Link>
           <div className="ml-auto flex items-center gap-2">
           <div className="flex rounded-full bg-muted p-1" role="group" aria-label="Brand">
