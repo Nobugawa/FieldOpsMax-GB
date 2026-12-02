@@ -1,6 +1,6 @@
 self.__BUILD_MANIFEST = {
   "/_error": [
-    "./static/chunks/c635fd6ca960d4d3.js"
+    "./static/chunks/f0b9d076ae80040f.js"
   ],
   "__rewrites": {
     "afterFiles": [],
