@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/shell/page-header";
 import { TypeToConfirm } from "@/components/delete/type-to-confirm";
 import { useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import { byId } from "@/lib/data/selectors";
 import { formatEt } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
@@ -17,6 +18,7 @@ const EMPTY_CODE = "EMPTY";
 
 export function SettingsHome() {
   const { db, actions, sessionStaffId, setSessionStaffId } = useFieldOps();
+  const { t } = useTerms();
   const [dollars, setDollars] = useState("");
   if (!db) return null;
   const person = byId(db.staff, sessionStaffId);
@@ -29,9 +31,17 @@ export function SettingsHome() {
         description="Trash, checklist standards, and the size that makes a delete ask you to type a name."
       />
       <div className="grid max-w-[720px] gap-3">
+        <Link href="/settings/security" className="rounded-2xl border border-border bg-card px-4 py-3">
+          <span className="font-medium">Sign-in and security</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Email, magic link, one-time codes, Google, and authenticator rules. Mock only.</span>
+        </Link>
+        <Link href="/settings/terminology" className="rounded-2xl border border-border bg-card px-4 py-3">
+          <span className="font-medium">Words and labels</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Rename jobs, invoices, customers, and the number prefixes. One set for the tenant.</span>
+        </Link>
         <Link href="/settings/checklists" className="rounded-2xl border border-border bg-card px-4 py-3">
-          <span className="font-medium">Checklists</span>
-          <span className="mt-1 block text-sm text-muted-foreground">Standards, versions, and the job copies techs actually use.</span>
+          <span className="font-medium">{t("checklist", "plural")}</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Standards, versions, and the {t("job", "singular", "lower")} copies people actually use.</span>
         </Link>
         <Link href="/settings/trash" className="rounded-2xl border border-border bg-card px-4 py-3">
           <span className="font-medium">Trash</span>
@@ -58,7 +68,7 @@ export function SettingsHome() {
         <section className="rounded-2xl border border-border bg-card p-4">
           <h2 className="font-semibold">Working as</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {person?.name} · {person?.role}. Technicians can work a job checklist. They cannot edit the standard library.
+            {person?.name} · {person?.role}. {t("technician", "plural")} can work a {t("job", "singular", "lower")} {t("checklist", "singular", "lower")}. They cannot edit the standard library.
           </p>
           <Label htmlFor="session-staff" className="mt-3">Person</Label>
           <select
@@ -79,6 +89,7 @@ export function SettingsHome() {
 
 export function TrashScreen() {
   const { db, actions } = useFieldOps();
+  const { t } = useTerms();
   const [confirm, setConfirm] = useState(false);
   if (!db) return null;
   return (
@@ -86,7 +97,7 @@ export function TrashScreen() {
       <PageHeader
         eyebrow="Settings"
         title="Trash"
-        description="Deleted lines, checklist items, and jobs stay here until you restore them or empty the bin."
+        description={`Deleted lines, ${t("checklist", "singular", "lower")} items, and ${t("job", "plural", "lower")} stay here until you restore them or empty the bin.`}
       />
       {db.trash.length === 0 ? (
         <p className="rounded-2xl border border-dashed px-4 py-6 text-sm text-muted-foreground">Trash is empty.</p>

@@ -18,7 +18,10 @@ Field Ops Max v1.0.0. Routes below are the clickable prototype. On GitHub Pages 
 | Customer estimate | `/share/estimate/tok_est_1071` | Sell prices and tax only |
 | Customer invoice | `/share/invoice/tok_inv_0438` | Balance and a pay link. No internal cost |
 | Hosted pay (mock) | `/pay/tok_pay_0438` | Simulate a successful card or a decline. No card fields |
-| Settings | `/settings` | Large-delete threshold, who you are working as, links to checklists and trash |
+| Settings | `/settings` | Large-delete threshold, who you are working as, links to words, checklists, and trash |
+| Words and labels | `/settings/terminology` | Tenant terms, singular and plural, presets, and number prefixes |
+| Sign-in and security | `/settings/security` | Tenant login methods and authenticator policy. Mock only |
+| Sign in | `/login` | Mock login using the methods the tenant turned on, then an authenticator step |
 | Checklist library | `/settings/checklists` | Standard templates, versions, and history. Office only for edits |
 | Trash | `/settings/trash` | Restore deleted items. Empty trash asks you to type EMPTY |
 

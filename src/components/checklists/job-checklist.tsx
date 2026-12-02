@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import { byId } from "@/lib/data/selectors";
 import { formatEt } from "@/lib/format";
 import type { JobChecklistItem } from "@/lib/data/types";
@@ -18,6 +19,7 @@ export function JobChecklistPanel({
   actorId: string;
 }) {
   const { db, actions } = useFieldOps();
+  const { t } = useTerms();
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [reword, setReword] = useState("");
@@ -26,8 +28,8 @@ export function JobChecklistPanel({
   if (!list) {
     return (
       <section className="mt-6 rounded-2xl border border-dashed border-border px-4 py-5">
-        <h2 className="text-lg font-semibold">Checklist</h2>
-        <p className="mt-1 text-sm text-muted-foreground">This job has no checklist copy yet.</p>
+        <h2 className="text-lg font-semibold">{t("checklist")}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">This {t("job", "singular", "lower")} has no {t("checklist", "singular", "lower")} copy yet.</p>
       </section>
     );
   }
@@ -50,13 +52,13 @@ export function JobChecklistPanel({
 
   return (
     <section className="mt-6 rounded-2xl border border-border bg-card p-4">
-      <h2 className="text-lg font-semibold">Checklist</h2>
+      <h2 className="text-lg font-semibold">{t("checklist")}</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         {list.name}
-        {list.templateVersion ? ` · standard v${list.templateVersion}` : ""}. This is the job copy. Rewording it does not change the office standard.
+        {list.templateVersion ? ` · standard v${list.templateVersion}` : ""}. This is the {t("job", "singular", "lower")} copy. Rewording it does not change the office standard.
       </p>
       <p className="mt-1 text-sm text-muted-foreground">
-        Logged as {actor?.name ?? "the office"}. Techs work this copy. Standard templates stay with the owner and the office.
+        Logged as {actor?.name ?? "the office"}. {t("technician", "plural")} work this copy. Standard templates stay with the owner and the office.
       </p>
       <ul className="mt-3 space-y-2">
         {items.map((item, index) => (

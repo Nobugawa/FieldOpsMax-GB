@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState, ErrorState } from "@/components/states";
 import { ShareActions } from "@/components/documents/share-actions";
 import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import { brandOf, byId, customerName, invoiceMath, reminderRows } from "@/lib/data/selectors";
 import { formatMoney, formatPercent } from "@/lib/money";
 import { absoluteAppUrl } from "@/lib/public-url";
@@ -19,6 +20,7 @@ import { formatOfficeDate } from "@/lib/format";
 
 export function InvoiceList() {
   const { db, activeBrandId } = useFieldOps();
+  const { t, docNumber } = useTerms();
   const params = useSearchParams();
   const bucket = params.get("bucket");
   if (!db) return null;
@@ -32,8 +34,8 @@ export function InvoiceList() {
     <div>
       <PageHeader
         eyebrow={brand.shortName}
-        title={bucket === "overdue" ? "Overdue" : "Invoices"}
-        description={`${brand.invoicePrefix} numbers stay on this brand. The other brand has its own sequence.`}
+        title={bucket === "overdue" ? "Overdue" : t("invoice", "plural")}
+        description={`${t("invoice")} numbers use the tenant prefix. GPFM keeps its own mark in front.`}
       />
       {rows.length === 0 ? (
         <EmptyState title="No invoices in this view" body="Approve an estimate and create an invoice, or switch brands." />
@@ -46,11 +48,11 @@ export function InvoiceList() {
               <li key={invoice.id}>
                 <Link href={`/invoices/${invoice.id}`} className="block rounded-2xl border border-border bg-card px-4 py-3">
                   <span className="flex items-center justify-between gap-3">
-                    <span className="font-medium">{invoice.number}</span>
+                    <span className="font-medium">{docNumber(invoice.number, brand.code, "invoice")}</span>
                     <span className="text-sm">{math.overdue ? "Overdue" : invoice.status}</span>
                   </span>
                   <span className="mt-1 block text-sm text-muted-foreground">
-                    {job ? customerName(db, job.customerId) : "Customer"} · balance {formatMoney(math.balanceCents)}
+                    {job ? customerName(db, job.customerId) : t("customer")} · balance {formatMoney(math.balanceCents)}
                   </span>
                 </Link>
               </li>
@@ -64,6 +66,7 @@ export function InvoiceList() {
 
 export function InvoiceDesk({ id }: { id: string }) {
   const { db, actions } = useFieldOps();
+  const { t, docNumber } = useTerms();
   const invoice = db ? byId(db.invoices, id) : undefined;
   useBrandForRecord(invoice?.brandId);
   const [showInternal, setShowInternal] = useState(false);
@@ -71,7 +74,7 @@ export function InvoiceDesk({ id }: { id: string }) {
   const [method, setMethod] = useState<"check" | "cash">("check");
   if (!db) return null;
   if (!invoice) {
-    return <ErrorState title="Invoice not found" body="New invoices created in this session open from the estimate. Refreshing clears them." />;
+    return <ErrorState title={`${t("invoice")} not found`} body={`New ${t("invoice", "plural", "lower")} created in this session open from the ${t("estimate", "singular", "lower")}. Refreshing clears them.`} />;
   }
   const brand = brandOf(db, invoice.brandId);
   const job = byId(db.jobs, invoice.jobId);
@@ -99,8 +102,8 @@ export function InvoiceDesk({ id }: { id: string }) {
   return (
     <div>
       <PageHeader
-        eyebrow={`${brand.shortName} · ${invoice.number}`}
-        title={job?.title ?? "Invoice"}
+        eyebrow={`${brand.shortName} · ${docNumber(invoice.number, brand.code, "invoice")}`}
+        title={job?.title ?? t("invoice")}
         description={`Issued ${formatOfficeDate(invoice.issuedOn)} · due ${formatOfficeDate(invoice.dueOn)}. ${invoice.customerNote}`}
       />
       <div className="mb-4 flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3">
@@ -221,7 +224,7 @@ export function InvoiceDesk({ id }: { id: string }) {
             </ul>
           </div>
           <ShareActions
-            title={invoice.number}
+            title={docNumber(invoice.number, brand.code, "invoice")}
             href={`/share/invoice/${invoice.shareToken}`}
             phone={customer?.phone}
             email={customer?.email ?? null}

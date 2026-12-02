@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { StatusChip } from "@/components/status-chip";
 import { EmptyState, ErrorState } from "@/components/states";
 import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import {
   brandOf,
   byId,
@@ -52,6 +53,7 @@ export function JobList() {
       .sort((a, b) => b.createdOn.localeCompare(a.createdOn));
   }, [activeBrandId, bucket, db, query]);
 
+  const { t } = useTerms();
   if (!db) return null;
   const brand = brandOf(db, activeBrandId);
 
@@ -59,14 +61,14 @@ export function JobList() {
     <div>
       <PageHeader
         eyebrow={brand.shortName}
-        title="Jobs"
-        description="The job holds the lead, estimates, visits, photos, invoices, and payments."
+        title={t("job", "plural")}
+        description={`The ${t("job", "singular", "lower")} holds the lead, ${t("estimate", "plural", "lower")}, visits, photos, ${t("invoice", "plural", "lower")}, and payments.`}
       />
       <input
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search title or customer"
-        aria-label="Search jobs"
+        placeholder={`Search title or ${t("customer", "singular", "lower")}`}
+        aria-label={`Search ${t("job", "plural", "lower")}`}
         className="h-11 w-full rounded-lg border border-input bg-background px-3"
       />
       <div className="mt-3 flex gap-2 overflow-x-auto" role="group" aria-label="Job filter">
@@ -78,7 +80,7 @@ export function JobList() {
             onClick={() => setBucket(value)}
             className={`rounded-full px-3 py-1.5 text-sm whitespace-nowrap ${bucket === value ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}
           >
-            {value === "all" ? "All" : value === "estimates" ? "Open estimates" : value === "working" ? "In motion" : "Closed"}
+            {value === "all" ? "All" : value === "estimates" ? `Open ${t("estimate", "plural", "lower")}` : value === "working" ? "In motion" : "Closed"}
           </button>
         ))}
       </div>
@@ -109,12 +111,13 @@ export function JobList() {
 
 export function JobDetail({ id }: { id: string }) {
   const { db, actions, sessionStaffId } = useFieldOps();
+  const { t, jobNumber, docNumber } = useTerms();
   const router = useRouter();
   const job = db ? byId(db.jobs, id) : undefined;
   const [confirmJob, setConfirmJob] = useState(false);
   useBrandForRecord(job?.brandId);
   if (!db) return null;
-  if (!job) return <ErrorState title="Job not found" body="That job is not in the sample book." />;
+  if (!job) return <ErrorState title={`${t("job")} not found`} body={`That ${t("job", "singular", "lower")} is not in the sample book.`} />;
   const brand = brandOf(db, job.brandId);
   const customer = byId(db.customers, job.customerId);
   const events = db.jobEvents.filter((event) => event.jobId === job.id).sort((a, b) => a.at.localeCompare(b.at));
@@ -124,8 +127,12 @@ export function JobDetail({ id }: { id: string }) {
 
   return (
     <div>
-      <PageHeader eyebrow={brand.shortName} title={job.title} description={job.summary} />
-      <div className="mb-4 flex flex-wrap gap-1.5" aria-label="Job status">
+      <PageHeader
+        eyebrow={`${brand.shortName} · ${jobNumber(job.id, brand.code)}`}
+        title={job.title}
+        description={job.summary}
+      />
+      <div className="mb-4 flex flex-wrap gap-1.5" aria-label={`${t("job")} status`}>
         {JOB_STATUSES.map((status) => (
           <span key={status} className={status === job.status ? "" : "opacity-40"}>
             <StatusChip status={status} />
@@ -134,10 +141,10 @@ export function JobDetail({ id }: { id: string }) {
         ))}
       </div>
       <div className="grid gap-3 md:grid-cols-3">
-        <Info label="Customer" body={customer?.displayName ?? "Customer"}>
-          {customer ? <Link className="text-sm underline" href={`/customers/${customer.id}`}>Open customer</Link> : null}
+        <Info label={t("customer")} body={customer?.displayName ?? t("customer")}>
+          {customer ? <Link className="text-sm underline" href={`/customers/${customer.id}`}>Open {t("customer", "singular", "lower")}</Link> : null}
         </Info>
-        <Info label="Property" body={propertyHeading(db, job.propertyId)}>
+        <Info label={t("property")} body={propertyHeading(db, job.propertyId)}>
           <Link className="text-sm underline" href={`/properties/${job.propertyId}`}>
             {propertyStreet(db, job.propertyId)}
           </Link>
@@ -154,24 +161,24 @@ export function JobDetail({ id }: { id: string }) {
             const size = jobWorth(db, job.id);
             if (size >= db.settings.largeDeleteThresholdCents) setConfirmJob(true);
             else actions.trashJob(job.id).then(() => {
-              toast.success("Job moved to trash");
+              toast.success(`${t("job")} moved to trash`);
               router.push("/jobs");
             });
           }}
         >
-          Delete job
+          Delete {t("job", "singular", "lower")}
         </Button>
       </div>
       <TypeToConfirm
         open={confirmJob}
         title={`Delete ${job.title}`}
-        description="This is at or above the large-delete threshold. The job moves to trash and can be restored."
+        description={`This is at or above the large-delete threshold. The ${t("job", "singular", "lower")} moves to trash and can be restored.`}
         expected={job.title}
         confirmLabel="Move to trash"
         onOpenChange={setConfirmJob}
         onConfirm={() =>
           actions.trashJob(job.id).then(() => {
-            toast.success("Job moved to trash");
+            toast.success(`${t("job")} moved to trash`);
             router.push("/jobs");
           })
         }
@@ -180,12 +187,12 @@ export function JobDetail({ id }: { id: string }) {
       <div className="mt-4 flex flex-wrap gap-2">
         {estimates.map((estimate) => (
           <Link key={estimate.id} href={`/estimates/${estimate.id}`} className="rounded-full bg-accent px-3 py-1.5 text-sm">
-            {estimate.number}
+            {docNumber(estimate.number, brand.code, "estimate")}
           </Link>
         ))}
         {invoices.map((invoice) => (
           <Link key={invoice.id} href={`/invoices/${invoice.id}`} className="rounded-full bg-primary px-3 py-1.5 text-sm text-primary-foreground">
-            {invoice.number}
+            {docNumber(invoice.number, brand.code, "invoice")}
           </Link>
         ))}
       </div>
@@ -200,10 +207,10 @@ export function JobDetail({ id }: { id: string }) {
               <p className="font-medium">{event.title}</p>
               {event.body ? <p className="text-sm text-muted-foreground">{event.body}</p> : null}
               {event.refType === "estimate" && event.refId ? (
-                <Link className="text-sm underline" href={`/estimates/${event.refId}`}>Open estimate</Link>
+                <Link className="text-sm underline" href={`/estimates/${event.refId}`}>Open {t("estimate", "singular", "lower")}</Link>
               ) : null}
               {event.refType === "invoice" && event.refId ? (
-                <Link className="text-sm underline" href={`/invoices/${event.refId}`}>Open invoice</Link>
+                <Link className="text-sm underline" href={`/invoices/${event.refId}`}>Open {t("invoice", "singular", "lower")}</Link>
               ) : null}
             </li>
           ))}

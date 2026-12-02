@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { ErrorState } from "@/components/states";
 import { ShareActions } from "@/components/documents/share-actions";
 import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import {
   brandOf,
   byId,
@@ -37,6 +38,7 @@ const KIND_LABEL: Record<LineKind, string> = {
 
 export function EstimateBuilder({ id }: { id: string }) {
   const { db, actions } = useFieldOps();
+  const { t, docNumber } = useTerms();
   const router = useRouter();
   const estimate = db?.estimates.find((item) => item.id === id);
   useBrandForRecord(estimate?.brandId);
@@ -58,7 +60,7 @@ export function EstimateBuilder({ id }: { id: string }) {
   }, [activeOption, db]);
 
   if (!db) return null;
-  if (!estimate) return <ErrorState title="Estimate not found" body="That estimate is not in the sample book." />;
+  if (!estimate) return <ErrorState title={`${t("estimate")} not found`} body={`That ${t("estimate", "singular", "lower")} is not in the sample book.`} />;
   const brand = brandOf(db, estimate.brandId);
   const job = byId(db.jobs, estimate.jobId);
   const customer = job ? byId(db.customers, job.customerId) : undefined;
@@ -86,7 +88,7 @@ export function EstimateBuilder({ id }: { id: string }) {
     try {
       await actions.selectOption(estimate.id, activeOption.id);
       await actions.approveEstimate(estimate.id);
-      toast.success("Estimate approved");
+      toast.success(`${t("estimate")} approved`);
     } catch {
       /* surfaced */
     }
@@ -95,7 +97,7 @@ export function EstimateBuilder({ id }: { id: string }) {
   const convert = async () => {
     try {
       const invoiceId = await actions.convertEstimateToInvoice(estimate.id);
-      toast.success("Invoice created");
+      toast.success(`${t("invoice")} created`);
       router.push(`/invoices/${invoiceId}`);
     } catch {
       /* surfaced */
@@ -105,22 +107,22 @@ export function EstimateBuilder({ id }: { id: string }) {
   return (
     <div>
       <PageHeader
-        eyebrow={`${brand.shortName} · ${estimate.number}`}
-        title={job?.title ?? "Estimate"}
+        eyebrow={`${brand.shortName} · ${docNumber(estimate.number, brand.code, "estimate")}`}
+        title={job?.title ?? t("estimate")}
         description={
           customer
-            ? `${customerName(db, customer.id)} · ${estimate.status}. Customer copy shows sell price and tax.`
+            ? `${customerName(db, customer.id)} · ${estimate.status}. ${t("customer")} copy shows sell price and tax.`
             : estimate.customerNote
         }
         actions={
           <Button variant={preview ? "default" : "outline"} className="h-10" aria-pressed={preview} onClick={() => setPreview((value) => !value)}>
-            {preview ? "Back to office copy" : "Customer preview"}
+            {preview ? "Back to office copy" : `${t("customer")} preview`}
           </Button>
         }
       />
 
       {options.length > 1 ? (
-        <div className="mb-4 flex gap-2 overflow-x-auto" role="tablist" aria-label="Estimate options">
+        <div className="mb-4 flex gap-2 overflow-x-auto" role="tablist" aria-label={`${t("estimate")} options`}>
           {options.map((option) => (
             <button
               key={option.id}
@@ -169,7 +171,7 @@ export function EstimateBuilder({ id }: { id: string }) {
         </section>
       ) : (
         <p className="mb-4 rounded-2xl bg-card px-4 py-3 text-sm ring-1 ring-border">
-          Customer preview. Internal cost and margin are hidden. Share the link when this looks right.
+          {t("customer")} preview. Internal cost and margin are hidden. Share the link when this looks right.
         </p>
       )}
 
@@ -202,7 +204,7 @@ export function EstimateBuilder({ id }: { id: string }) {
           })}
           {!preview ? (
             <Button variant="outline" className="h-11" onClick={() => setBookOpen(true)}>
-              Add from price book
+              Add from {t("priceBook", "singular", "lower")}
             </Button>
           ) : null}
         </div>
@@ -236,7 +238,7 @@ export function EstimateBuilder({ id }: { id: string }) {
             ) : null}
             {invoice ? (
               <Link href={`/invoices/${invoice.id}`} className="inline-flex h-11 items-center justify-center rounded-lg border border-border text-sm font-medium">
-                Open {invoice.number}
+                Open {docNumber(invoice.number, brand.code, "invoice")}
               </Link>
             ) : (
               <Button variant="outline" className="h-11" onClick={convert}>
@@ -247,7 +249,7 @@ export function EstimateBuilder({ id }: { id: string }) {
           </div>
           <div className="mt-4">
             <ShareActions
-              title={estimate.number}
+              title={docNumber(estimate.number, brand.code, "estimate")}
               href={`/share/estimate/${estimate.shareToken}`}
               phone={customer?.phone}
               email={customer?.email ?? null}
@@ -276,11 +278,11 @@ export function EstimateBuilder({ id }: { id: string }) {
       <Sheet open={bookOpen} onOpenChange={setBookOpen}>
         <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-3xl">
           <SheetHeader>
-            <SheetTitle>{brand.shortName} price book</SheetTitle>
+            <SheetTitle>{brand.shortName} {t("priceBook", "singular", "lower")}</SheetTitle>
             <SheetDescription>Items and bundles copy onto the open option at today’s sell price.</SheetDescription>
           </SheetHeader>
           <div className="px-4 pb-6">
-            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search labor, parts, materials" aria-label="Search price book" className="h-11" />
+            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search labor, parts, materials" aria-label={`Search ${t("priceBook", "singular", "lower")}`} className="h-11" />
             <h3 className="mt-4 text-xs font-semibold tracking-wide uppercase">Bundles</h3>
             <ul className="mt-2 space-y-2">
               {assemblies.map((assembly) => (

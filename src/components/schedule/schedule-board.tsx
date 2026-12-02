@@ -25,6 +25,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { StatusChip } from "@/components/status-chip";
 import { EmptyState } from "@/components/states";
 import { useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import {
   brandOf,
   byId,
@@ -58,6 +59,7 @@ function slots(): number[] {
 
 export function ScheduleBoard() {
   const { db, activeBrandId, actions } = useFieldOps();
+  const { t } = useTerms();
   const [mode, setMode] = useState<"day" | "week">("day");
   const [cursor, setCursor] = useState(DEMO_TODAY);
   const [sheetVisit, setSheetVisit] = useState<string | null>(null);
@@ -229,7 +231,7 @@ export function ScheduleBoard() {
               </select>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="move-tech">Technician</Label>
+              <Label htmlFor="move-tech">{t("technician")}</Label>
               <select
                 id="move-tech"
                 value={draft.technicianId}

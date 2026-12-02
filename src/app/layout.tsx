@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { VersionFooter } from "@/components/shell/version-footer";
 import { Toaster } from "@/components/ui/sonner";
 import { FieldOpsProvider } from "@/lib/data/store";
+import { AuthPolicyProvider } from "@/lib/auth-policy-context";
+import { TerminologyProvider } from "@/lib/terminology-context";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,11 +19,15 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" data-brand="gpps" className="h-full">
       <body className="min-h-full antialiased" style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
-        <FieldOpsProvider>
-          {children}
-          <VersionFooter />
-          <Toaster position="top-center" />
-        </FieldOpsProvider>
+        <TerminologyProvider>
+          <AuthPolicyProvider>
+          <FieldOpsProvider>
+            {children}
+            <VersionFooter />
+            <Toaster position="top-center" />
+          </FieldOpsProvider>
+          </AuthPolicyProvider>
+        </TerminologyProvider>
       </body>
     </html>
   );

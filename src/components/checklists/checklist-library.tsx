@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/shell/page-header";
 import { useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import { brandOf, byId } from "@/lib/data/selectors";
 import { formatEt } from "@/lib/format";
 import type { ChecklistTemplateItem } from "@/lib/data/types";
@@ -15,6 +16,7 @@ type DraftItem = { key: string; label: string; required: boolean; needsPhoto: bo
 
 export function ChecklistLibrary() {
   const { db, sessionStaffId } = useFieldOps();
+  const { t } = useTerms();
   const [selectedId, setSelectedId] = useState<string | "new" | null>("tpl_turn");
   if (!db) return null;
   const role = byId(db.staff, sessionStaffId)?.role ?? "technician";
@@ -25,13 +27,13 @@ export function ChecklistLibrary() {
     <div>
       <PageHeader
         eyebrow="Settings"
-        title="Checklist library"
-        description="Office standards for a job type. Saving creates a new version. A job keeps its own copy."
+        title={`${t("checklist")} library`}
+        description={`Office standards for a ${t("job", "singular", "lower")} type. Saving creates a new version. A ${t("job", "singular", "lower")} keeps its own copy.`}
       />
       <p className="mb-4 rounded-2xl bg-accent px-3 py-2 text-sm text-accent-foreground">
         {office
-          ? "You are in the office, so you can edit standards. Technicians only work the copy on a job."
-          : "You are signed in as a technician. You can read standards here. Editing them is owner and office only."}
+          ? `You are in the office, so you can edit standards. ${t("technician", "plural")} only work the copy on a ${t("job", "singular", "lower")}.`
+          : `You are signed in as a ${t("technician", "singular", "lower")}. You can read standards here. Editing them is owner and office only.`}
       </p>
       <ul className="max-w-[720px] space-y-2">
         {templates.map((template) => {
@@ -68,6 +70,7 @@ export function ChecklistLibrary() {
 
 function TemplateEditor({ templateId, office }: { templateId: string | null; office: boolean }) {
   const { db, actions, activeBrandId } = useFieldOps();
+  const { t } = useTerms();
   const template = db?.checklistTemplates.find((item) => item.id === templateId);
   const versions = useMemo(
     () =>
@@ -143,7 +146,7 @@ function TemplateEditor({ templateId, office }: { templateId: string | null; off
           <Field label="Name" id="tpl-name">
             <Input id="tpl-name" value={name} disabled={readOnly} onChange={(event) => setName(event.target.value)} className="h-11" />
           </Field>
-          <Field label="Job type" id="tpl-type">
+          <Field label={`${t("job")} type`} id="tpl-type">
             <Input id="tpl-type" value={jobType} disabled={readOnly} onChange={(event) => setJobType(event.target.value)} className="h-11" />
           </Field>
           <Field label="Brand" id="tpl-brand">

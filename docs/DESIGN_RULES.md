@@ -1,10 +1,20 @@
 # Design rules
 
-Field Ops Max v1.0.1. These rules apply to every screen.
+Field Ops Max v1.0.2. These rules apply to every screen.
 
 ## Footer version
 
-The bottom-right of every screen shows the app version. The single source is the `version` field in `package.json`, rendered as `v1.0.1` from `src/lib/version.ts`.
+The bottom-right of every screen shows the app version. The single source is the `version` field in `package.json`, rendered as `v1.0.2` from `src/lib/version.ts`.
+
+## Terminology
+
+Do not hard-code entity labels. Nav, titles, buttons, empty states, dialogs, the technician phone, document previews, trash, and checklists read words through the terminology helper (`t("job.plural")` style, with singular, plural, and capitalization).
+
+The words belong to the tenant. This prototype stores one set in the browser (`localStorage`). A future per-person override is possible and is not built. Number prefixes for jobs, estimates, and invoices are part of the same tenant setting. GPFM still shows a brand mark in front of the prefix.
+
+## Sign-in
+
+Sign-in methods and authenticator rules are a tenant policy, stored in this prototype in `localStorage`. The settings screen is a mock: it does not send email, texts, or TOTP challenges. Phone SMS stays off until an SMS provider is approved. A later build maps this to Supabase Auth (password, email OTP and magic link, phone OTP, Google OAuth, and TOTP MFA). Admin roles that require MFA would be enforced at AAL2 with row-level security. The stored shape is `tenant_settings.auth_policy` jsonb. See `docs/auth-policy.sql`. Nothing is applied.
 
 ## Type
 

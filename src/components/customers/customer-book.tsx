@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { StatusChip } from "@/components/status-chip";
 import { EmptyState, ErrorState } from "@/components/states";
 import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import { SEEDED_CUSTOMER_IDS } from "@/lib/data/seed";
 import {
   brandOf,
@@ -38,6 +39,7 @@ import type { Property } from "@/lib/data/types";
 
 export function CustomerList() {
   const { db, activeBrandId, actions, error } = useFieldOps();
+  const { t } = useTerms();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -79,8 +81,8 @@ export function CustomerList() {
     <div>
       <PageHeader
         eyebrow={brand.shortName}
-        title="Customers"
-        description="A phone number is enough. Email can wait. Properties and job history sit on the customer."
+        title={t("customer", "plural")}
+        description={`A phone number is enough. Email can wait. ${t("property", "plural")} and ${t("job", "singular", "lower")} history sit on the ${t("customer", "singular", "lower")}.`}
         actions={
           <Button className="h-11" onClick={() => setOpen(true)}>
             New customer
@@ -131,7 +133,7 @@ export function CustomerList() {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="bottom" className="max-h-[90vh] rounded-t-3xl">
           <SheetHeader>
-            <SheetTitle>New {brand.shortName} customer</SheetTitle>
+            <SheetTitle>New {brand.shortName} {t("customer", "singular", "lower")}</SheetTitle>
             <SheetDescription>Phone is required. Name, email, and city can be filled in later.</SheetDescription>
           </SheetHeader>
           <div className="grid gap-3 px-4">
@@ -151,7 +153,7 @@ export function CustomerList() {
           {error ? <p className="px-4 text-sm text-destructive" role="alert">{error}</p> : null}
           <SheetFooter>
             <Button className="h-11" onClick={saveCustomer}>
-              Save customer
+              Save {t("customer", "singular", "lower")}
             </Button>
           </SheetFooter>
         </SheetContent>
@@ -171,10 +173,11 @@ function Field({ label, id, children }: { label: string; id: string; children: R
 
 export function CustomerDetail({ id }: { id: string }) {
   const { db } = useFieldOps();
+  const { t } = useTerms();
   const customer = db ? byId(db.customers, id) : undefined;
   useBrandForRecord(customer?.brandId);
   if (!db) return null;
-  if (!customer) return <ErrorState title="Customer not in the book" body="That record is not in the sample data for this session." />;
+  if (!customer) return <ErrorState title={`${t("customer")} not in the book`} body="That record is not in the sample data for this session." />;
   const brand = brandOf(db, customer.brandId);
   const properties = topProperties(db, customer.id);
   const jobs = jobsForCustomer(db, customer.id);
@@ -196,10 +199,10 @@ export function CustomerDetail({ id }: { id: string }) {
         <p className="mb-4 text-sm text-muted-foreground">{customer.email}</p>
       )}
       <section>
-        <h2 className="font-serif text-xl font-semibold">Properties</h2>
+        <h2 className="font-serif text-xl font-semibold">{t("property", "plural")}</h2>
         {properties.length === 0 ? (
           <div className="mt-2">
-            <EmptyState title="No property yet" body="The customer is saved. Add a street when someone has walked the job." />
+            <EmptyState title={`No ${t("property", "singular", "lower")} yet`} body={`The ${t("customer", "singular", "lower")} is saved. Add a street when someone has walked the ${t("job", "singular", "lower")}.`} />
           </div>
         ) : (
           <ul className="mt-2 space-y-2">
@@ -212,7 +215,7 @@ export function CustomerDetail({ id }: { id: string }) {
         )}
       </section>
       <section className="mt-6">
-        <h2 className="font-serif text-xl font-semibold">Jobs</h2>
+        <h2 className="font-serif text-xl font-semibold">{t("job", "plural")}</h2>
         <ul className="mt-2 space-y-2">
           {jobs.map((job) => (
             <li key={job.id}>
@@ -253,10 +256,11 @@ function PropertyCard({ property }: { property: Property }) {
 
 export function PropertyDetail({ id }: { id: string }) {
   const { db } = useFieldOps();
+  const { t } = useTerms();
   const property = db ? byId(db.properties, id) : undefined;
   useBrandForRecord(property?.brandId);
   if (!db) return null;
-  if (!property) return <ErrorState title="Property not found" body="That property is not in the sample book." />;
+  if (!property) return <ErrorState title={`${t("property")} not found`} body={`That ${t("property", "singular", "lower")} is not in the sample book.`} />;
   const customer = byId(db.customers, property.customerId);
   const chain = propertyChain(db, property.id);
   const access = propertyAccess(db, property.id);
@@ -265,7 +269,7 @@ export function PropertyDetail({ id }: { id: string }) {
   return (
     <div>
       <PageHeader
-        eyebrow={customer ? customerName(db, customer.id) : "Property"}
+        eyebrow={customer ? customerName(db, customer.id) : t("property")}
         title={propertyHeading(db, property.id)}
         description={access.notes || "No access note yet."}
       />

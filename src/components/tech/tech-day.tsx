@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { JobChecklistPanel } from "@/components/checklists/job-checklist";
 import { PageHeader } from "@/components/shell/page-header";
 import { useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import {
   brandOf,
   byId,
@@ -24,6 +25,7 @@ import { invoiceMath } from "@/lib/data/selectors";
 
 export function TechDay() {
   const { db, activeBrandId } = useFieldOps();
+  const { t } = useTerms();
   const techs = db ? technicians(db, activeBrandId) : [];
   const [techId, setTechId] = useState(techs[0]?.id ?? "");
   useEffect(() => {
@@ -37,12 +39,12 @@ export function TechDay() {
   return (
     <div className="mx-auto max-w-md">
       <PageHeader
-        eyebrow="Technician phone"
+        eyebrow={`${t("technician")} phone`}
         title={activeTech.name.split(" ")[0] + "’s day"}
-        description={`${brand.shortName} · Monday, November 30. Gate codes, checklist, photos, and signature stay on the stop.`}
+        description={`${brand.shortName} · Monday, November 30. Gate codes, ${t("checklist", "singular", "lower")}, photos, and signature stay on the stop.`}
       />
       {techs.length > 1 ? (
-        <div className="mb-4 flex gap-2" role="group" aria-label="Technician">
+        <div className="mb-4 flex gap-2" role="group" aria-label={t("technician")}>
           {techs.map((tech) => (
             <button
               key={tech.id}
@@ -69,6 +71,7 @@ export function TechDay() {
 
 function StopCard({ visitId, index, travel }: { visitId: string; index: number; travel: string }) {
   const { db, actions } = useFieldOps();
+  const { t } = useTerms();
   const [name, setName] = useState("");
   const [ink, setInk] = useState("");
   const [error, setError] = useState("");
@@ -167,7 +170,7 @@ function StopCard({ visitId, index, travel }: { visitId: string; index: number; 
         ) : (
           <p className="text-sm text-muted-foreground">No open balance on this job yet.</p>
         )}
-        <Link href={`/jobs/${job.id}`} className="text-center text-sm underline">Job timeline</Link>
+        <Link href={`/jobs/${job.id}`} className="text-center text-sm underline">{t("job")} timeline</Link>
       </div>
     </article>
   );

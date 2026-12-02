@@ -6,11 +6,13 @@ import { BrandMark } from "@/components/brand-mark";
 import { ErrorState, LoadingOffice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import { brandOf, byId, invoiceMath } from "@/lib/data/selectors";
 import { formatMoney } from "@/lib/money";
 
 export function PayDesk({ token }: { token: string }) {
   const { db, ready, actions, lockBrand } = useFieldOps();
+  const { t, docNumber } = useTerms();
   const invoice = db?.invoices.find((item) => item.payToken === token);
   const [phase, setPhase] = useState<"ready" | "working" | "declined">("ready");
   useEffect(() => {
@@ -47,14 +49,14 @@ export function PayDesk({ token }: { token: string }) {
       <div className="mt-3">
         <BrandMark brand={brand} />
       </div>
-      <h1 className="mt-6 font-serif text-3xl font-semibold">{invoice.number}</h1>
+      <h1 className="mt-6 font-serif text-3xl font-semibold">{docNumber(invoice.number, brand.code, "invoice")}</h1>
       <p className="mt-1 text-sm text-muted-foreground">{job?.title}</p>
       <p className="mt-4 font-serif text-4xl">{formatMoney(math.balanceCents)}</p>
       <p className="mt-4 text-sm leading-relaxed">
         In production this screen is Stripe Checkout or Stripe Elements. Card numbers stay with Stripe, so Field Ops Max stays out of PCI scope. This prototype never collects a card.
       </p>
       {math.balanceCents <= 0 ? (
-        <p className="mt-6 rounded-2xl bg-card p-4 text-sm ring-1 ring-border">This invoice is paid. Nothing is due.</p>
+        <p className="mt-6 rounded-2xl bg-card p-4 text-sm ring-1 ring-border">This {t("invoice", "singular", "lower")} is paid. Nothing is due.</p>
       ) : (
         <div className="mt-6 grid gap-2">
           <Button className="h-12" disabled={phase === "working"} onClick={() => pay("succeeded")}>
@@ -71,10 +73,10 @@ export function PayDesk({ token }: { token: string }) {
         </p>
       ) : null}
       <Link href={`/invoices/${invoice.id}`} className="mt-6 text-sm underline">
-        Return to the office invoice
+        Return to the office {t("invoice", "singular", "lower")}
       </Link>
       <Link href={`/share/invoice/${invoice.shareToken}`} className="mt-2 text-sm underline">
-        Customer invoice
+        {t("customer")} {t("invoice", "singular", "lower")}
       </Link>
     </main>
   );

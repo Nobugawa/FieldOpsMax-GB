@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BrandMark } from "@/components/brand-mark";
 import { ErrorState, LoadingOffice } from "@/components/states";
 import { useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import {
   brandOf,
   byId,
@@ -20,6 +21,7 @@ import { formatMoney, formatQty } from "@/lib/money";
 
 export function CustomerEstimate({ token }: { token: string }) {
   const { db, ready, lockBrand } = useFieldOps();
+  const { t, docNumber } = useTerms();
   const estimate = db?.estimates.find((item) => item.shareToken === token);
   useEffect(() => {
     if (!estimate) return;
@@ -27,7 +29,7 @@ export function CustomerEstimate({ token }: { token: string }) {
     return () => lockBrand(null);
   }, [estimate, lockBrand]);
   if (!ready || !db) return <LoadingOffice />;
-  if (!estimate) return <ErrorState title="Link not recognized" body="This sample link does not match an estimate." />;
+  if (!estimate) return <ErrorState title="Link not recognized" body={`This sample link does not match an ${t("estimate", "singular", "lower")}.`} />;
   const brand = brandOf(db, estimate.brandId);
   const job = byId(db.jobs, estimate.jobId);
   const customer = job ? byId(db.customers, job.customerId) : undefined;
@@ -35,7 +37,7 @@ export function CustomerEstimate({ token }: { token: string }) {
   return (
     <article className="mx-auto max-w-2xl px-4 py-8">
       <BrandMark brand={brand} />
-      <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">Estimate {estimate.number}</p>
+      <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">{t("estimate")} {docNumber(estimate.number, brand.code, "estimate")}</p>
       <h1 className="mt-1 font-serif text-3xl font-semibold">{job?.title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         {customer ? customerName(db, customer.id) : ""}
@@ -84,6 +86,7 @@ export function CustomerEstimate({ token }: { token: string }) {
 
 export function CustomerInvoice({ token }: { token: string }) {
   const { db, ready, lockBrand } = useFieldOps();
+  const { t, docNumber } = useTerms();
   const invoice = db?.invoices.find((item) => item.shareToken === token);
   useEffect(() => {
     if (!invoice) return;
@@ -91,7 +94,7 @@ export function CustomerInvoice({ token }: { token: string }) {
     return () => lockBrand(null);
   }, [invoice, lockBrand]);
   if (!ready || !db) return <LoadingOffice />;
-  if (!invoice) return <ErrorState title="Link not recognized" body="This sample link does not match an invoice." />;
+  if (!invoice) return <ErrorState title="Link not recognized" body={`This sample link does not match an ${t("invoice", "singular", "lower")}.`} />;
   const brand = brandOf(db, invoice.brandId);
   const job = byId(db.jobs, invoice.jobId);
   const customer = job ? byId(db.customers, job.customerId) : undefined;
@@ -99,7 +102,7 @@ export function CustomerInvoice({ token }: { token: string }) {
   return (
     <article className="mx-auto max-w-2xl px-4 py-8">
       <BrandMark brand={brand} />
-      <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">Invoice {invoice.number}</p>
+      <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">{t("invoice")} {docNumber(invoice.number, brand.code, "invoice")}</p>
       <h1 className="mt-1 font-serif text-3xl font-semibold">{job?.title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         {customer ? customerName(db, customer.id) : ""} · due {formatOfficeDate(invoice.dueOn)}

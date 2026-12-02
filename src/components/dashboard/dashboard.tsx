@@ -4,6 +4,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusChip } from "@/components/status-chip";
 import { useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import {
   brandOf,
   collectedInMonth,
@@ -23,6 +24,7 @@ import { byId } from "@/lib/data/selectors";
 
 export function Dashboard() {
   const { db, activeBrandId, setActiveBrandId } = useFieldOps();
+  const { t } = useTerms();
   if (!db) return null;
   const month = "2026-11";
   const open = openEstimateRecords(db);
@@ -56,7 +58,7 @@ export function Dashboard() {
     {
       href: "/jobs?bucket=estimates",
       brandId: activeBrandId,
-      label: "Open estimates",
+      label: `Open ${t("estimate", "plural", "lower")}`,
       detail: `${open.length} draft or sent`,
       value: formatMoney(openTotal),
     },
@@ -92,7 +94,7 @@ export function Dashboard() {
       </div>
       <section className="mt-8">
         <h2 className="font-serif text-xl font-semibold">
-          {brandOf(db, activeBrandId).shortName} stops today
+          {brandOf(db, activeBrandId).shortName} {t("job", "plural", "lower")} today
         </h2>
         <ul className="mt-3 space-y-2">
           {stops.length === 0 ? (

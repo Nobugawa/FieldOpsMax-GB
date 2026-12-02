@@ -6,17 +6,18 @@ import { CalendarDays, ClipboardList, House, Receipt, Settings, Smartphone, User
 import { cn } from "cn";
 import { BrandMark } from "@/components/brand-mark";
 import { useFieldOps } from "@/lib/data/store";
+import { useTerms } from "@/lib/terminology-context";
 import { brandOf } from "@/lib/data/selectors";
 import { useEffect } from "react";
 
 const NAV = [
-  { href: "/", label: "Home", icon: House, mobile: false },
-  { href: "/schedule", label: "Today", icon: CalendarDays, mobile: true },
-  { href: "/jobs", label: "Jobs", icon: ClipboardList, mobile: true },
-  { href: "/customers", label: "People", icon: Users, mobile: true },
-  { href: "/invoices", label: "Money", icon: Receipt, mobile: true },
-  { href: "/tech", label: "Field", icon: Smartphone, mobile: true },
-  { href: "/settings", label: "Settings", icon: Settings, mobile: true },
+  { href: "/", label: "Home", icon: House, mobile: false, term: null },
+  { href: "/schedule", label: "Today", icon: CalendarDays, mobile: true, term: null },
+  { href: "/jobs", label: "Jobs", icon: ClipboardList, mobile: true, term: "job" as const },
+  { href: "/customers", label: "Customers", icon: Users, mobile: true, term: "customer" as const },
+  { href: "/invoices", label: "Money", icon: Receipt, mobile: true, term: "money" as const },
+  { href: "/tech", label: "Field", icon: Smartphone, mobile: true, term: null },
+  { href: "/settings", label: "Settings", icon: Settings, mobile: true, term: null },
 ];
 
 function active(pathname: string, href: string) {
@@ -27,6 +28,11 @@ function active(pathname: string, href: string) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { db, displayBrandId, activeBrandId, setActiveBrandId, error, clearError } = useFieldOps();
+  const { t } = useTerms();
+  const items = NAV.map((item) => ({
+    ...item,
+    label: item.term === "money" ? t("money") : item.term ? t(item.term, "plural") : item.label,
+  }));
   const brand = db ? brandOf(db, displayBrandId) : null;
 
   useEffect(() => {
@@ -74,7 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             Field Ops Max
           </p>
           <ul className="space-y-1">
-            {NAV.map((item) => {
+            {items.map((item) => {
               const Icon = item.icon;
               const on = active(pathname, item.href);
               return (
@@ -112,7 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pr-16 backdrop-blur md:hidden"
       >
         <ul className="grid grid-cols-6">
-          {NAV.filter((item) => item.mobile).map((item) => {
+          {items.filter((item) => item.mobile).map((item) => {
             const Icon = item.icon;
             const on = active(pathname, item.href);
             return (
