@@ -1,5 +1,7 @@
 # Canvass funnel and ink
 
+Signed-out canvass screens use the fictional sample list and show “Demo data — sign in to see your list.” Signed-in screens read and write the live Supabase project through `src/lib/canvass-repo.ts`. There is no `claim_membership` call. The tenant id comes from `staff_members` where `user_id` is the signed-in user. Visits use a client uuid and upsert on `id`. Photos, video, and ink go to the private `field-media` bucket at `{tenant_id}/canvass/{site_id}/{uuid}.{ext}`. Offline visits wait in IndexedDB and sync when the phone is online. The xlsx importer is device-only and does not replace the signed-in list. Column mismatches are listed under Settings → Diagnostics.
+
 Field Ops Max v1.0.3. The canvass book is a field-test funnel. The ink pieces are reusable and are not tied to canvassing.
 
 ## Privacy

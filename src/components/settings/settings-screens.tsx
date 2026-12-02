@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { TypeToConfirm } from "@/components/delete/type-to-confirm";
 import { useFieldOps } from "@/lib/data/store";
 import { useTerms } from "@/lib/terminology-context";
+import { useSession } from "@/lib/supabase/auth";
 import { byId } from "@/lib/data/selectors";
 import { formatEt } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
@@ -19,6 +20,7 @@ const EMPTY_CODE = "EMPTY";
 export function SettingsHome() {
   const { db, actions, sessionStaffId, setSessionStaffId } = useFieldOps();
   const { t } = useTerms();
+  const { email, signOut } = useSession();
   const [dollars, setDollars] = useState("");
   if (!db) return null;
   const person = byId(db.staff, sessionStaffId);
@@ -40,9 +42,20 @@ export function SettingsHome() {
           <span className="mt-1 block text-sm text-muted-foreground">Rename jobs, invoices, customers, and the number prefixes. One set for the tenant.</span>
         </Link>
         <Link href="/settings/import" className="rounded-2xl border border-border bg-card px-4 py-3">
-          <span className="font-medium">Import</span>
-          <span className="mt-1 block text-sm text-muted-foreground">Canvass list (.xlsx). Parsed in the browser and kept on this device.</span>
+          <span className="font-medium">Import to this device only (offline demo)</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Canvass workbook (.xlsx). Parsed in the browser. It does not replace the signed-in list.</span>
         </Link>
+        <Link href="/settings/diagnostics" className="rounded-2xl border border-border bg-card px-4 py-3">
+          <span className="font-medium">Diagnostics</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Canvass sync, membership, and column mismatches.</span>
+        </Link>
+        <section className="rounded-2xl border border-border bg-card p-4">
+          <h2 className="font-semibold">Account</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{email ? `Signed in as ${email}.` : "Signed out. Canvass is showing the demo list."}</p>
+          <div className="mt-3 flex gap-2">
+            {email ? <Button className="h-11" variant="outline" onClick={() => signOut().then(() => toast.success("Signed out")).catch(() => undefined)}>Sign out</Button> : <Link href="/login" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm text-primary-foreground">Sign in</Link>}
+          </div>
+        </section>
         <Link href="/settings/checklists" className="rounded-2xl border border-border bg-card px-4 py-3">
           <span className="font-medium">{t("checklist", "plural")}</span>
           <span className="mt-1 block text-sm text-muted-foreground">Standards, versions, and the {t("job", "singular", "lower")} copies people actually use.</span>

@@ -3,11 +3,19 @@ export const CANVASS_STAGES = [
   { id: "visited", label: "Visited" },
   { id: "contact_made", label: "Contact made (decision maker)" },
   { id: "interested", label: "Interested" },
+  { id: "lead", label: "Lead" },
   { id: "estimate", label: "Estimate / walkthrough" },
+  { id: "quoted", label: "Quoted" },
   { id: "won", label: "Won (customer)" },
+  { id: "client", label: "Client" },
   { id: "lost", label: "Lost" },
+  { id: "not_now", label: "Not now" },
   { id: "do_not_contact", label: "Do not contact" },
+  { id: "opted_out", label: "Opted out" },
 ] as const;
+
+/** Stages that are exits, not the next step in the funnel. */
+export const SIDE_STAGES = new Set(["lost", "not_now", "do_not_contact", "opted_out"]);
 
 export type CanvassStage = (typeof CANVASS_STAGES)[number]["id"];
 
@@ -42,6 +50,10 @@ export type CanvassVisit = {
   followUp: string;
   photoDataUrl: string;
   handwritingNote: string;
+  /** Vector strokes saved with the handwritten note. Omitted on the mock book. */
+  inkStrokes?: unknown;
+  annotationPng?: string;
+  annotationLayers?: unknown;
 };
 
 export type CanvassBusiness = {
@@ -67,7 +79,7 @@ export type CanvassBusiness = {
   lat: number | null;
   lng: number | null;
   notes: string;
-  stage: CanvassStage;
+  stage: string;
   followUp: string;
   customFields: Record<string, string>;
   visits: CanvassVisit[];
@@ -101,6 +113,8 @@ export type CanvassLoop = {
   title: string;
   driveSummary: string;
   legs: CanvassLeg[];
+  plannedOn?: string;
+  label?: string;
 };
 
 export type CanvassReferral = {

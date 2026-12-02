@@ -19,10 +19,10 @@ export function ImportScreen() {
       <PageHeader
         eyebrow="Settings"
         title="Import"
-        description="Choose a canvass workbook from Files or Google Drive. SheetJS reads it in the browser. Nothing is uploaded, and the rows stay in IndexedDB on this phone."
+        description="Choose a workbook from Files or Google Drive. SheetJS reads it in the browser. This does not upload the file and does not replace the signed-in list."
       />
       <section className="max-w-[720px] rounded-2xl border border-border bg-card p-4">
-        <h2 className="font-semibold">Canvass list (.xlsx)</h2>
+        <h2 className="font-semibold">Import to this device only (offline demo)</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {source === "device"
             ? `${data.businesses.length} businesses from an imported file are on this device.`

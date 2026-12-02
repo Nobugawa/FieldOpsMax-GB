@@ -39,7 +39,7 @@ Customer share pages (`/share/estimate/...`, `/share/invoice/...`) show sell pri
 
 A customer can be saved with a phone number and no email. The job is the container: its timeline links the lead, estimates, visits, photos, invoices, and payments.
 
-Canvassing (`/canvass`) ships a fictional North Jersey list. A real workbook is imported from Settings → Import and stays in IndexedDB on that device. It is not committed. Handwritten notes and photo markup are separate from the signature pad (`docs/canvass-and-ink.md`).
+Canvassing (`/canvass`) shows a fictional list until you sign in. Sign-in is a Supabase email link or 6-digit code. The signed-in list is the live canvass book and syncs across devices. The xlsx importer stays on this device and does not replace that list. Handwritten notes and photo markup are separate from the signature pad (`docs/canvass-and-ink.md`). Jobs, invoices, and the schedule stay on the sample book.
 
 Screen routes are listed in [docs/SCREENS.md](docs/SCREENS.md). The table shapes are in [docs/schema/phase1.sql](docs/schema/phase1.sql), and `src/lib/data/types.ts` matches that file.
 

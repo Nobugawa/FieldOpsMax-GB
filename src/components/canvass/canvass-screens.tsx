@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,10 @@ import { PageHeader } from "@/components/shell/page-header";
 import { HandwritingArea } from "@/components/ink/handwriting-area";
 import { ImageAnnotator } from "@/components/ink/image-annotator";
 import { useCanvass } from "@/lib/canvass/store";
-import { CANVASS_STAGES, VISIT_OUTCOMES, wantsLead, type VisitOutcome } from "@/lib/canvass/types";
+import { CANVASS_STAGES, SIDE_STAGES, VISIT_OUTCOMES, wantsLead, type VisitOutcome } from "@/lib/canvass/types";
+import { CanvassStatus } from "@/components/canvass/canvass-status";
+import { loadChangeLog, type ChangeLine } from "@/lib/canvass-repo";
+import { useSession } from "@/lib/supabase/auth";
 import { useTerms } from "@/lib/terminology-context";
 
 export function PipelineScreen() {
@@ -21,9 +24,13 @@ export function PipelineScreen() {
   const [town, setTown] = useState("all");
   const [priority, setPriority] = useState("all");
   const [target, setTarget] = useState("all");
-  const towns = [...new Set(data.businesses.map((item) => item.town))].sort();
+  const towns = [...new Set(data.businesses.map((item) => item.town).filter(Boolean))].sort();
+  const loops = ["all", ...new Set(data.businesses.map((item) => item.loop).filter(Boolean))];
+  const fits = ["all", ...new Set(data.businesses.map((item) => item.newFit).filter(Boolean))];
+  const priorities = ["all", ...new Set(data.businesses.map((item) => item.priority).filter(Boolean))];
+  const targets = ["all", ...new Set(data.businesses.map((item) => item.targetType).filter(Boolean))];
   const rows = data.businesses.filter((item) => {
-    if (fit !== "all" && !item.newFit.startsWith(fit)) return false;
+    if (fit !== "all" && !item.newFit.toLowerCase().startsWith(fit.toLowerCase())) return false;
     if (loop !== "all" && item.loop !== loop) return false;
     if (town !== "all" && item.town !== town) return false;
     if (priority !== "all" && item.priority !== priority) return false;
@@ -34,16 +41,17 @@ export function PipelineScreen() {
   return (
     <div>
       <PageHeader
-        eyebrow={source === "device" ? "On this device" : "Sample list"}
+        eyebrow={source === "live" ? "Your list" : source === "device" ? "On this device" : "Sample list"}
         title="Prospects"
-        description={ready ? `${rows.length} businesses. Imported workbooks stay in this browser.` : "Opening the canvass book."}
+        description={ready ? (source === "live" ? `${rows.length} businesses on your account.` : source === "device" ? `${rows.length} businesses on this device only.` : `${rows.length} fictional businesses.`) : "Opening the canvass book."}
       />
+      <CanvassStatus />
       <div className="mb-3 flex flex-wrap gap-2 text-sm">
-        <Select label="Fit" value={fit} onChange={setFit} options={["all", "GPFM", "GPPS", "skip", "referral"]} />
-        <Select label="Loop" value={loop} onChange={setLoop} options={["all", "A", "B"]} />
+        <Select label="Fit" value={fit} onChange={setFit} options={fits} />
+        <Select label="Loop" value={loop} onChange={setLoop} options={loops} />
         <Select label="Town" value={town} onChange={setTown} options={["all", ...towns]} />
-        <Select label="Priority" value={priority} onChange={setPriority} options={["all", "High", "Med", "Low"]} />
-        <Select label="Target" value={target} onChange={setTarget} options={["all", "Single site", "Multi-site"]} />
+        <Select label="Priority" value={priority} onChange={setPriority} options={priorities} />
+        <Select label="Target" value={target} onChange={setTarget} options={targets} />
       </div>
       <div className="mb-3 flex gap-2 text-xs">
         <Link href="/canvass/funnel" className="underline">Funnel</Link>
@@ -53,9 +61,10 @@ export function PipelineScreen() {
       <div className="flex gap-3 overflow-x-auto pb-2">
         {CANVASS_STAGES.map((stage, index) => {
           const cards = rows.filter((item) => item.stage === stage.id);
-          const base = stage.id === "lost" || stage.id === "do_not_contact" ? counts.visited || counts.prospect : counts[CANVASS_STAGES[index - 1]?.id] || 0;
+          const side = SIDE_STAGES.has(stage.id);
+          const base = side ? counts.visited || counts.prospect : counts[CANVASS_STAGES[index - 1]?.id] || 0;
           const rate = index === 0 || !base ? null : Math.round((cards.length / base) * 100);
-          const rateLabel = stage.id === "lost" || stage.id === "do_not_contact" ? "of visited" : "from prior";
+          const rateLabel = side ? "of visited" : "from prior";
           return (
             <section key={stage.id} className="w-56 shrink-0">
               <h2 className="text-sm font-semibold">{stage.label}</h2>
@@ -104,10 +113,11 @@ export function FunnelScreen() {
   const due = data.businesses.filter((item) => item.followUp && item.followUp <= "2026-12-03" && item.stage !== "won" && item.stage !== "lost" && item.stage !== "do_not_contact");
   return (
     <div>
-      <PageHeader eyebrow="Canvass" title="Funnel" description="Stage counts, conversion, visits, and follow-ups. Sample numbers until a workbook is imported on this device." />
+      <PageHeader eyebrow="Canvass" title="Funnel" description="Stage counts, conversion, visits, and follow-ups." />
+      <CanvassStatus />
       <ul className="grid max-w-[720px] gap-2">
         {counts.map((stage, index) => {
-          const side = stage.id === "lost" || stage.id === "do_not_contact";
+          const side = SIDE_STAGES.has(stage.id);
           const prior = side ? counts.find((item) => item.id === "visited")?.count ?? 0 : index === 0 ? stage.count : counts[index - 1].count;
           const rate = index === 0 || !prior ? "—" : `${Math.round((stage.count / prior) * 100)}%${side ? " of visited" : ""}`;
           return (
@@ -139,6 +149,12 @@ export function FunnelScreen() {
 export function RouteScreen() {
   const { data } = useCanvass();
   const [loopId, setLoopId] = useState("B");
+  useEffect(() => {
+    if (data.loops.some((item) => item.id === loopId)) return;
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+    const match = data.loops.find((item) => item.plannedOn === today) ?? data.loops[0];
+    if (match) setLoopId(match.id);
+  }, [data.loops, loopId]);
   const loop = data.loops.find((item) => item.id === loopId) ?? data.loops[0];
   const stops = useMemo(() => {
     const plazas = data.plazas.filter((item) => item.loop === loopId).sort((a, b) => (a.stopNumber ?? 99) - (b.stopNumber ?? 99));
@@ -150,10 +166,11 @@ export function RouteScreen() {
   return (
     <div>
       <PageHeader eyebrow="Phone route" title={loop?.title ?? "Route"} description={loop?.driveSummary} />
+      <CanvassStatus />
       <div className="mb-3 flex gap-2">
         {data.loops.map((item) => (
           <button key={item.id} type="button" aria-pressed={item.id === loopId} onClick={() => setLoopId(item.id)} className={`rounded-full px-3 py-1 text-sm ${item.id === loopId ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
-            Loop {item.id}
+            {item.label ?? `Loop ${item.id}`}
           </button>
         ))}
       </div>
@@ -203,6 +220,9 @@ export function VisitScreen() {
   const [followUp, setFollowUp] = useState("");
   const [photo, setPhoto] = useState("");
   const [handwriting, setHandwriting] = useState("");
+  const [inkStrokes, setInkStrokes] = useState<unknown>([]);
+  const [annotationPng, setAnnotationPng] = useState("");
+  const [annotationLayers, setAnnotationLayers] = useState<unknown>([]);
   const [checked, setChecked] = useState<string[]>([]);
   const [askLead, setAskLead] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -212,7 +232,7 @@ export function VisitScreen() {
 
   function save(makeLead: boolean) {
     logVisit(stop.id, {
-      id: `vis_${Date.now()}`,
+      id: crypto.randomUUID(),
       at: new Date().toISOString(),
       outcome,
       spokeWith,
@@ -225,6 +245,9 @@ export function VisitScreen() {
       followUp,
       photoDataUrl: photo,
       handwritingNote: handwriting,
+      inkStrokes,
+      annotationPng,
+      annotationLayers,
     }, makeLead);
     setAskLead(false);
     setSaved(true);
@@ -233,6 +256,7 @@ export function VisitScreen() {
   return (
     <div>
       <PageHeader eyebrow={business.bizId} title={business.name} description={`${business.mallName} · ${business.town}`} />
+      <CanvassStatus />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Outcome">
         {VISIT_OUTCOMES.map((item) => (
           <button key={item.id} type="button" aria-pressed={outcome === item.id} onClick={() => setOutcome(item.id)} className={`rounded-full px-3 py-2 text-sm ${outcome === item.id ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
@@ -263,7 +287,7 @@ export function VisitScreen() {
         <Label htmlFor="follow">Follow-up date</Label>
         <Input id="follow" type="date" value={followUp} onChange={(event) => setFollowUp(event.target.value)} className="h-11" />
         <Label htmlFor="photo">Photo</Label>
-        <input id="photo" type="file" accept="image/*" capture="environment" onChange={(event) => {
+        <input id="photo" type="file" accept="image/*,video/*" capture="environment" onChange={(event) => {
           const file = event.target.files?.[0];
           if (!file) return;
           const reader = new FileReader();
@@ -273,10 +297,10 @@ export function VisitScreen() {
         {photo ? <img src={photo} alt="Visit" className="h-32 w-full rounded-xl object-cover" /> : null}
       </div>
       <div className="mt-4">
-        <HandwritingArea onSave={(doc) => setHandwriting(doc.pngDataUrl)} />
+        <HandwritingArea onSave={(doc) => { setHandwriting(doc.pngDataUrl); setInkStrokes(doc.strokes); }} />
       </div>
       <div className="mt-4">
-        <ImageAnnotator sourceId={business.id} />
+        <ImageAnnotator sourceId={business.id} onSave={(doc) => { setAnnotationPng(doc.pngDataUrl); setAnnotationLayers(doc.layers); }} />
       </div>
       <Button
         className="mt-4 h-12 w-full"
@@ -297,7 +321,7 @@ export function VisitScreen() {
           </div>
         </div>
       ) : null}
-      {saved ? <p className="mt-3 text-sm" role="status">Visit saved on this device’s canvass book.</p> : null}
+      {saved ? <p className="mt-3 text-sm" role="status">Visit recorded. It syncs when you are signed in and online.</p> : null}
     </div>
   );
 }
@@ -305,14 +329,21 @@ export function VisitScreen() {
 export function ProspectScreen() {
   const params = useSearchParams();
   const id = params.get("id") ?? "";
-  const { data, acceptLead, acceptCustomer } = useCanvass();
+  const { data, acceptLead, acceptCustomer, source } = useCanvass();
+  const { client, session } = useSession();
   const { t } = useTerms();
   const business = data.businesses.find((item) => item.id === id);
+  const [serverLog, setServerLog] = useState<ChangeLine[]>([]);
+  useEffect(() => {
+    if (!session || source !== "live" || !id) return;
+    loadChangeLog(client, id).then(setServerLog).catch(() => setServerLog([]));
+  }, [client, id, session, source]);
   if (!business) return <p className="text-sm">That prospect is not in the book.</p>;
   const stage = CANVASS_STAGES.find((item) => item.id === business.stage)?.label;
   return (
     <div>
-      <PageHeader eyebrow={`${business.bizId} · ${stage}`} title={business.name} description={`${business.address}, ${business.town}`} />
+      <PageHeader eyebrow={`${business.bizId} · ${stage ?? business.stage}`} title={business.name} description={`${business.address}, ${business.town}`} />
+      <CanvassStatus />
       <p className="text-sm">Ask for {business.askFor}. {business.pitchAngle}</p>
       <p className="mt-1 text-sm text-muted-foreground">{business.newFit} · {business.priority} · Loop {business.loop}</p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -327,7 +358,8 @@ export function ProspectScreen() {
       {business.customerName ? <p className="mt-2 text-sm">Won. History stays on this prospect. {t("customer")}: {business.customerName}</p> : null}
       <h2 className="mt-6 text-lg font-semibold">Change log</h2>
       <ul className="mt-2 space-y-1 text-sm">
-        <li>Opened as a prospect on the sample book.</li>
+        {source === "live" ? null : <li>Opened as a prospect on the sample book.</li>}
+        {serverLog.map((line) => <li key={`${line.at}-${line.detail}`}>{line.at}: {line.detail}</li>)}
         {business.visits.map((visit) => (
           <li key={`log_${visit.id}`}>{visit.at}: outcome {visit.outcome.replaceAll("_", " ")} moved the stage to {stage}.</li>
         ))}
