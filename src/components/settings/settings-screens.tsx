@@ -39,6 +39,10 @@ export function SettingsHome() {
           <span className="font-medium">Words and labels</span>
           <span className="mt-1 block text-sm text-muted-foreground">Rename jobs, invoices, customers, and the number prefixes. One set for the tenant.</span>
         </Link>
+        <Link href="/settings/import" className="rounded-2xl border border-border bg-card px-4 py-3">
+          <span className="font-medium">Import</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Canvass list (.xlsx). Parsed in the browser and kept on this device.</span>
+        </Link>
         <Link href="/settings/checklists" className="rounded-2xl border border-border bg-card px-4 py-3">
           <span className="font-medium">{t("checklist", "plural")}</span>
           <span className="mt-1 block text-sm text-muted-foreground">Standards, versions, and the {t("job", "singular", "lower")} copies people actually use.</span>

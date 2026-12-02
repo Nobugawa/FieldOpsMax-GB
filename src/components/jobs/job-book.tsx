@@ -6,6 +6,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { JobChecklistPanel } from "@/components/checklists/job-checklist";
+import { HandwritingArea } from "@/components/ink/handwriting-area";
+import { ImageAnnotator } from "@/components/ink/image-annotator";
 import { TypeToConfirm } from "@/components/delete/type-to-confirm";
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusChip } from "@/components/status-chip";
@@ -151,6 +153,9 @@ export function JobDetail({ id }: { id: string }) {
         </Info>
         <Info label="Office notes" body={job.internalNotes} />
       </div>
+      <div className="mt-4">
+        <HandwritingArea />
+      </div>
 
       <JobChecklistPanel jobId={job.id} actorId={sessionStaffId} />
       <div className="mt-4">
@@ -233,6 +238,9 @@ export function JobDetail({ id }: { id: string }) {
             ))}
           </ul>
         )}
+        <div className="mt-4">
+          <ImageAnnotator sourceId={photos[0]?.id ?? job.id} />
+        </div>
       </section>
     </div>
   );

@@ -3,6 +3,7 @@ import { VersionFooter } from "@/components/shell/version-footer";
 import { Toaster } from "@/components/ui/sonner";
 import { FieldOpsProvider } from "@/lib/data/store";
 import { AuthPolicyProvider } from "@/lib/auth-policy-context";
+import { CanvassProvider } from "@/lib/canvass/store";
 import { TerminologyProvider } from "@/lib/terminology-context";
 import "./globals.css";
 
@@ -21,11 +22,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="min-h-full antialiased" style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
         <TerminologyProvider>
           <AuthPolicyProvider>
+          <CanvassProvider>
           <FieldOpsProvider>
             {children}
             <VersionFooter />
             <Toaster position="top-center" />
           </FieldOpsProvider>
+          </CanvassProvider>
           </AuthPolicyProvider>
         </TerminologyProvider>
       </body>

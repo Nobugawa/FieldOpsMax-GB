@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, ClipboardList, House, Receipt, Settings, Smartphone, Users } from "lucide-react";
+import { CalendarDays, ClipboardList, House, Map, Receipt, Settings, Smartphone, Users } from "lucide-react";
 import { cn } from "cn";
 import { BrandMark } from "@/components/brand-mark";
 import { useFieldOps } from "@/lib/data/store";
@@ -16,6 +16,7 @@ const NAV = [
   { href: "/jobs", label: "Jobs", icon: ClipboardList, mobile: true, term: "job" as const },
   { href: "/customers", label: "Customers", icon: Users, mobile: true, term: "customer" as const },
   { href: "/invoices", label: "Money", icon: Receipt, mobile: true, term: "money" as const },
+  { href: "/canvass", label: "Canvass", icon: Map, mobile: true, term: null },
   { href: "/tech", label: "Field", icon: Smartphone, mobile: true, term: null },
   { href: "/settings", label: "Settings", icon: Settings, mobile: true, term: null },
 ];
@@ -117,7 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-label="Office"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pr-16 backdrop-blur md:hidden"
       >
-        <ul className="grid grid-cols-6">
+        <ul className="flex overflow-x-auto">
           {items.filter((item) => item.mobile).map((item) => {
             const Icon = item.icon;
             const on = active(pathname, item.href);
@@ -127,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href={item.href}
                   aria-current={on ? "page" : undefined}
                   className={cn(
-                    "flex h-16 flex-col items-center justify-center gap-1 text-[11px]",
+                    "flex h-16 min-w-[4.2rem] flex-1 flex-col items-center justify-center gap-1 px-1 text-[10px]",
                     on ? "text-primary" : "text-muted-foreground",
                   )}
                 >

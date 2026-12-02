@@ -24,5 +24,12 @@ Field Ops Max v1.0.0. Routes below are the clickable prototype. On GitHub Pages 
 | Sign in | `/login` | Mock login using the methods the tenant turned on, then an authenticator step |
 | Checklist library | `/settings/checklists` | Standard templates, versions, and history. Office only for edits |
 | Trash | `/settings/trash` | Restore deleted items. Empty trash asks you to type EMPTY |
+| Prospects | `/canvass` | Pipeline from Prospect through Won, Lost, and Do not contact. Filters for fit, loop, town, priority, and target type |
+| Funnel | `/canvass/funnel` | Stage counts, conversion, visits, outcomes, follow-ups due |
+| Route | `/canvass/route` | Today's loop. Plazas in stop order with tenant businesses, map legs, ask-for, pitch, leave-behind, and intel |
+| Visit | `/canvass/visit?id=biz_4` | One-handed outcome chips, intel, photo, handwritten note, and a convert-to-lead confirm |
+| Prospect | `/canvass/prospect?id=biz_4` | Visit timeline and change log. Lead and customer conversion keep the history |
+| Channels | `/canvass/channels` | Referral channel, bid channel, and a CSV export of visits |
+| Import | `/settings/import` | Canvass workbook (.xlsx) parsed in the browser into IndexedDB. Clear asks you to type CLEAR |
 
 The footer on every screen reads the version from `package.json`.

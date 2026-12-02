@@ -1,10 +1,10 @@
 # Design rules
 
-Field Ops Max v1.0.2. These rules apply to every screen.
+Field Ops Max v1.0.3. These rules apply to every screen.
 
 ## Footer version
 
-The bottom-right of every screen shows the app version. The single source is the `version` field in `package.json`, rendered as `v1.0.2` from `src/lib/version.ts`.
+The bottom-right of every screen shows the app version. The single source is the `version` field in `package.json`, rendered as `v1.0.3` from `src/lib/version.ts`.
 
 ## Terminology
 
@@ -15,6 +15,10 @@ The words belong to the tenant. This prototype stores one set in the browser (`l
 ## Sign-in
 
 Sign-in methods and authenticator rules are a tenant policy, stored in this prototype in `localStorage`. The settings screen is a mock: it does not send email, texts, or TOTP challenges. Phone SMS stays off until an SMS provider is approved. A later build maps this to Supabase Auth (password, email OTP and magic link, phone OTP, Google OAuth, and TOTP MFA). Admin roles that require MFA would be enforced at AAL2 with row-level security. The stored shape is `tenant_settings.auth_policy` jsonb. See `docs/auth-policy.sql`. Nothing is applied.
+
+## Canvass and ink
+
+The public site never ships a real canvass workbook. The sample list is fictional. A file chosen in Settings → Import is parsed with SheetJS in the browser and stored in IndexedDB on that device. Clearing it asks you to type CLEAR. Handwritten notes and photo marks are separate from the signature pad. See `docs/canvass-and-ink.md`.
 
 ## Type
 

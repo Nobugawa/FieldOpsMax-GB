@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { JobChecklistPanel } from "@/components/checklists/job-checklist";
+import { HandwritingArea } from "@/components/ink/handwriting-area";
+import { ImageAnnotator } from "@/components/ink/image-annotator";
 import { PageHeader } from "@/components/shell/page-header";
 import { useFieldOps } from "@/lib/data/store";
 import { useTerms } from "@/lib/terminology-context";
@@ -123,6 +125,11 @@ function StopCard({ visitId, index, travel }: { visitId: string; index: number; 
           </li>
         ))}
       </ul>
+
+      <div className="mt-4">
+        <HandwritingArea />
+        <ImageAnnotator sourceId={photos[0]?.id ?? visit.id} />
+      </div>
 
       <h3 className="mt-4 text-sm font-semibold">Signature</h3>
       {signature ? (

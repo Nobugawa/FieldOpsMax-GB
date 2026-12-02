@@ -1,0 +1,402 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/shell/page-header";
+import { HandwritingArea } from "@/components/ink/handwriting-area";
+import { ImageAnnotator } from "@/components/ink/image-annotator";
+import { useCanvass } from "@/lib/canvass/store";
+import { CANVASS_STAGES, VISIT_OUTCOMES, wantsLead, type VisitOutcome } from "@/lib/canvass/types";
+import { useTerms } from "@/lib/terminology-context";
+
+export function PipelineScreen() {
+  const { data, ready, source } = useCanvass();
+  const { t } = useTerms();
+  const [fit, setFit] = useState("all");
+  const [loop, setLoop] = useState("all");
+  const [town, setTown] = useState("all");
+  const [priority, setPriority] = useState("all");
+  const [target, setTarget] = useState("all");
+  const towns = [...new Set(data.businesses.map((item) => item.town))].sort();
+  const rows = data.businesses.filter((item) => {
+    if (fit !== "all" && !item.newFit.startsWith(fit)) return false;
+    if (loop !== "all" && item.loop !== loop) return false;
+    if (town !== "all" && item.town !== town) return false;
+    if (priority !== "all" && item.priority !== priority) return false;
+    if (target !== "all" && item.targetType !== target) return false;
+    return true;
+  });
+  const counts = Object.fromEntries(CANVASS_STAGES.map((stage) => [stage.id, rows.filter((item) => item.stage === stage.id).length]));
+  return (
+    <div>
+      <PageHeader
+        eyebrow={source === "device" ? "On this device" : "Sample list"}
+        title="Prospects"
+        description={ready ? `${rows.length} businesses. Imported workbooks stay in this browser.` : "Opening the canvass book."}
+      />
+      <div className="mb-3 flex flex-wrap gap-2 text-sm">
+        <Select label="Fit" value={fit} onChange={setFit} options={["all", "GPFM", "GPPS", "skip", "referral"]} />
+        <Select label="Loop" value={loop} onChange={setLoop} options={["all", "A", "B"]} />
+        <Select label="Town" value={town} onChange={setTown} options={["all", ...towns]} />
+        <Select label="Priority" value={priority} onChange={setPriority} options={["all", "High", "Med", "Low"]} />
+        <Select label="Target" value={target} onChange={setTarget} options={["all", "Single site", "Multi-site"]} />
+      </div>
+      <div className="mb-3 flex gap-2 text-xs">
+        <Link href="/canvass/funnel" className="underline">Funnel</Link>
+        <Link href="/canvass/route" className="underline">Route</Link>
+        <Link href="/canvass/channels" className="underline">Referral and bids</Link>
+      </div>
+      <div className="flex gap-3 overflow-x-auto pb-2">
+        {CANVASS_STAGES.map((stage, index) => {
+          const cards = rows.filter((item) => item.stage === stage.id);
+          const base = stage.id === "lost" || stage.id === "do_not_contact" ? counts.visited || counts.prospect : counts[CANVASS_STAGES[index - 1]?.id] || 0;
+          const rate = index === 0 || !base ? null : Math.round((cards.length / base) * 100);
+          const rateLabel = stage.id === "lost" || stage.id === "do_not_contact" ? "of visited" : "from prior";
+          return (
+            <section key={stage.id} className="w-56 shrink-0">
+              <h2 className="text-sm font-semibold">{stage.label}</h2>
+              <p className="text-xs text-muted-foreground">{cards.length}{rate != null ? ` · ${rate}% ${rateLabel}` : ""}</p>
+              <ul className="mt-2 space-y-2">
+                {cards.map((item) => (
+                  <li key={item.id}>
+                    <Link href={`/canvass/prospect?id=${item.id}`} className="block rounded-xl border border-border bg-card px-3 py-2">
+                      <span className="block text-sm font-medium">{item.name}</span>
+                      <span className="text-xs text-muted-foreground">{item.town} · {item.newFit} · {item.priority}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+      <p className="sr-only">{t("customer")}</p>
+    </div>
+  );
+}
+
+function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: string[] }) {
+  return (
+    <label className="grid gap-1">
+      <span>{label}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value)} className="h-10 rounded-lg border border-input bg-background px-2">
+        {options.map((option) => <option key={option}>{option}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function FunnelScreen() {
+  const { data } = useCanvass();
+  const counts = CANVASS_STAGES.map((stage) => ({ ...stage, count: data.businesses.filter((item) => item.stage === stage.id).length }));
+  const visits = data.businesses.flatMap((item) => item.visits);
+  const byDay = new Map<string, number>();
+  const outcomes = new Map<string, number>();
+  for (const visit of visits) {
+    const day = visit.at.slice(0, 10);
+    byDay.set(day, (byDay.get(day) ?? 0) + 1);
+    outcomes.set(visit.outcome, (outcomes.get(visit.outcome) ?? 0) + 1);
+  }
+  const due = data.businesses.filter((item) => item.followUp && item.followUp <= "2026-12-03" && item.stage !== "won" && item.stage !== "lost" && item.stage !== "do_not_contact");
+  return (
+    <div>
+      <PageHeader eyebrow="Canvass" title="Funnel" description="Stage counts, conversion, visits, and follow-ups. Sample numbers until a workbook is imported on this device." />
+      <ul className="grid max-w-[720px] gap-2">
+        {counts.map((stage, index) => {
+          const side = stage.id === "lost" || stage.id === "do_not_contact";
+          const prior = side ? counts.find((item) => item.id === "visited")?.count ?? 0 : index === 0 ? stage.count : counts[index - 1].count;
+          const rate = index === 0 || !prior ? "—" : `${Math.round((stage.count / prior) * 100)}%${side ? " of visited" : ""}`;
+          return (
+            <li key={stage.id} className="flex items-baseline gap-2 rounded-xl bg-card px-3 py-2 text-sm odd:bg-muted/60">
+              <span className="font-medium">{stage.label}</span>
+              <span className="min-w-4 flex-1 border-b border-dotted border-border" />
+              <span>{stage.count} · {rate}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <h2 className="mt-6 text-lg font-semibold">Visits</h2>
+      <ul className="mt-2 text-sm">
+        {[...byDay.entries()].map(([day, count]) => <li key={day}>{day}: {count}</li>)}
+      </ul>
+      <h2 className="mt-4 text-lg font-semibold">Outcomes</h2>
+      <ul className="mt-2 text-sm">{[...outcomes.entries()].map(([name, count]) => <li key={name}>{name.replaceAll("_", " ")} · {count}</li>)}</ul>
+      <h2 className="mt-4 text-lg font-semibold">By loop and brand fit</h2>
+      <p className="text-sm">Loop A {data.businesses.filter((item) => item.loop === "A").length} · Loop B {data.businesses.filter((item) => item.loop === "B").length}</p>
+      <p className="text-sm">GPFM {data.businesses.filter((item) => item.newFit.startsWith("GPFM")).length} · GPPS {data.businesses.filter((item) => item.newFit.startsWith("GPPS")).length}</p>
+      <h2 className="mt-4 text-lg font-semibold">Follow-ups due</h2>
+      <ul className="mt-2 space-y-1 text-sm">
+        {due.map((item) => <li key={item.id}>{item.followUp} · {item.name} · {item.town}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+export function RouteScreen() {
+  const { data } = useCanvass();
+  const [loopId, setLoopId] = useState("B");
+  const loop = data.loops.find((item) => item.id === loopId) ?? data.loops[0];
+  const stops = useMemo(() => {
+    const plazas = data.plazas.filter((item) => item.loop === loopId).sort((a, b) => (a.stopNumber ?? 99) - (b.stopNumber ?? 99));
+    return plazas.map((plaza) => ({
+      plaza,
+      businesses: data.businesses.filter((item) => item.mallId === plaza.mallId),
+    }));
+  }, [data, loopId]);
+  return (
+    <div>
+      <PageHeader eyebrow="Phone route" title={loop?.title ?? "Route"} description={loop?.driveSummary} />
+      <div className="mb-3 flex gap-2">
+        {data.loops.map((item) => (
+          <button key={item.id} type="button" aria-pressed={item.id === loopId} onClick={() => setLoopId(item.id)} className={`rounded-full px-3 py-1 text-sm ${item.id === loopId ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+            Loop {item.id}
+          </button>
+        ))}
+      </div>
+      <ul className="space-y-4">
+        {stops.map((stop, index) => (
+          <li key={stop.plaza.mallId} className="rounded-2xl border border-border bg-card p-3">
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Stop {stop.plaza.stopNumber}</p>
+            <h2 className="text-lg font-semibold">{stop.plaza.name}</h2>
+            <p className="text-sm text-muted-foreground">{stop.plaza.address}, {stop.plaza.town}</p>
+            {loop?.legs[index] ? (
+              <a className="mt-2 inline-block text-sm underline" href={loop.legs[index].url} target="_blank" rel="noreferrer">{loop.legs[index].label}</a>
+            ) : null}
+            <ul className="mt-3 space-y-2">
+              {stop.businesses.map((business) => (
+                <li key={business.id} className="rounded-xl bg-muted/60 px-3 py-2">
+                  <p className="font-medium">{business.name}</p>
+                  <p className="text-sm">Ask for {business.askFor}</p>
+                  <p className="text-sm text-muted-foreground">{business.pitchAngle}</p>
+                  <p className="text-sm">Leave {business.leaveBehind}</p>
+                  <p className="text-sm">Capture {business.intelToCapture}</p>
+                  <div className="mt-2 flex gap-3 text-sm">
+                    <Link className="underline" href={`/canvass/visit?id=${business.id}`}>Log visit</Link>
+                    <Link className="underline" href={`/canvass/prospect?id=${business.id}`}>Detail</Link>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function VisitScreen() {
+  const params = useSearchParams();
+  const id = params.get("id") ?? "";
+  const { data, logVisit } = useCanvass();
+  const business = data.businesses.find((item) => item.id === id);
+  const [outcome, setOutcome] = useState<VisitOutcome>("left_materials");
+  const [spokeWith, setSpokeWith] = useState("");
+  const [role, setRole] = useState("");
+  const [fmCompany, setFmCompany] = useState("");
+  const [platform, setPlatform] = useState("");
+  const [pmCompany, setPmCompany] = useState("");
+  const [notes, setNotes] = useState("");
+  const [followUp, setFollowUp] = useState("");
+  const [photo, setPhoto] = useState("");
+  const [handwriting, setHandwriting] = useState("");
+  const [checked, setChecked] = useState<string[]>([]);
+  const [askLead, setAskLead] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const leave = (business?.leaveBehind ?? "").split(/[;,]/).map((item) => item.trim()).filter(Boolean);
+  if (!business) return <p className="text-sm">Pick a stop from the route.</p>;
+  const stop = business;
+
+  function save(makeLead: boolean) {
+    logVisit(stop.id, {
+      id: `vis_${Date.now()}`,
+      at: new Date().toISOString(),
+      outcome,
+      spokeWith,
+      role,
+      leaveBehinds: checked,
+      fmCompany,
+      platform,
+      pmCompany,
+      notes,
+      followUp,
+      photoDataUrl: photo,
+      handwritingNote: handwriting,
+    }, makeLead);
+    setAskLead(false);
+    setSaved(true);
+  }
+
+  return (
+    <div>
+      <PageHeader eyebrow={business.bizId} title={business.name} description={`${business.mallName} · ${business.town}`} />
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Outcome">
+        {VISIT_OUTCOMES.map((item) => (
+          <button key={item.id} type="button" aria-pressed={outcome === item.id} onClick={() => setOutcome(item.id)} className={`rounded-full px-3 py-2 text-sm ${outcome === item.id ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 grid gap-2">
+        <Label htmlFor="spoke">Spoke with</Label>
+        <Input id="spoke" value={spokeWith} onChange={(event) => setSpokeWith(event.target.value)} className="h-11" />
+        <Label htmlFor="role">Role</Label>
+        <Input id="role" value={role} onChange={(event) => setRole(event.target.value)} className="h-11" />
+        <p className="text-sm font-medium">Leave-behinds</p>
+        {leave.map((item) => (
+          <label key={item} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={checked.includes(item)} onChange={() => setChecked((rows) => rows.includes(item) ? rows.filter((row) => row !== item) : [...rows, item])} />
+            {item}
+          </label>
+        ))}
+        <Label htmlFor="fm">FM company</Label>
+        <Input id="fm" value={fmCompany} onChange={(event) => setFmCompany(event.target.value)} className="h-11" />
+        <Label htmlFor="platform">Platform</Label>
+        <Input id="platform" value={platform} onChange={(event) => setPlatform(event.target.value)} className="h-11" />
+        <Label htmlFor="pm">PM company</Label>
+        <Input id="pm" value={pmCompany} onChange={(event) => setPmCompany(event.target.value)} className="h-11" />
+        <Label htmlFor="notes">Notes</Label>
+        <Input id="notes" value={notes} onChange={(event) => setNotes(event.target.value)} className="h-11" />
+        <Label htmlFor="follow">Follow-up date</Label>
+        <Input id="follow" type="date" value={followUp} onChange={(event) => setFollowUp(event.target.value)} className="h-11" />
+        <Label htmlFor="photo">Photo</Label>
+        <input id="photo" type="file" accept="image/*" capture="environment" onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => setPhoto(String(reader.result));
+          reader.readAsDataURL(file);
+        }} />
+        {photo ? <img src={photo} alt="Visit" className="h-32 w-full rounded-xl object-cover" /> : null}
+      </div>
+      <div className="mt-4">
+        <HandwritingArea onSave={(doc) => setHandwriting(doc.pngDataUrl)} />
+      </div>
+      <div className="mt-4">
+        <ImageAnnotator sourceId={business.id} />
+      </div>
+      <Button
+        className="mt-4 h-12 w-full"
+        onClick={() => {
+          if (wantsLead(outcome)) setAskLead(true);
+          else save(false);
+        }}
+      >
+        Save visit
+      </Button>
+      {askLead ? (
+        <div className="mt-3 rounded-2xl border border-border bg-card p-3" role="dialog" aria-label="Convert to lead">
+          <p className="font-medium">Convert to lead?</p>
+          <p className="text-sm text-muted-foreground">Interested and callback visits can become a lead. The visit stays on the timeline.</p>
+          <div className="mt-2 flex gap-2">
+            <Button className="h-11" onClick={() => save(true)}>Yes, make a lead</Button>
+            <Button variant="outline" className="h-11" onClick={() => save(false)}>Not now</Button>
+          </div>
+        </div>
+      ) : null}
+      {saved ? <p className="mt-3 text-sm" role="status">Visit saved on this device’s canvass book.</p> : null}
+    </div>
+  );
+}
+
+export function ProspectScreen() {
+  const params = useSearchParams();
+  const id = params.get("id") ?? "";
+  const { data, acceptLead, acceptCustomer } = useCanvass();
+  const { t } = useTerms();
+  const business = data.businesses.find((item) => item.id === id);
+  if (!business) return <p className="text-sm">That prospect is not in the book.</p>;
+  const stage = CANVASS_STAGES.find((item) => item.id === business.stage)?.label;
+  return (
+    <div>
+      <PageHeader eyebrow={`${business.bizId} · ${stage}`} title={business.name} description={`${business.address}, ${business.town}`} />
+      <p className="text-sm">Ask for {business.askFor}. {business.pitchAngle}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{business.newFit} · {business.priority} · Loop {business.loop}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Link href={`/canvass/visit?id=${business.id}`} className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm text-primary-foreground">Log visit</Link>
+        {!business.leadAt && (business.stage === "interested" || business.stage === "contact_made") ? (
+          <Button className="h-11" variant="outline" onClick={() => acceptLead(business.id)}>Convert to lead</Button>
+        ) : null}
+        {business.leadAt && !business.customerName ? (
+          <Button className="h-11" onClick={() => acceptCustomer(business.id)}>Make {t("customer", "singular", "lower")}</Button>
+        ) : null}
+      </div>
+      {business.customerName ? <p className="mt-2 text-sm">Won. History stays on this prospect. {t("customer")}: {business.customerName}</p> : null}
+      <h2 className="mt-6 text-lg font-semibold">Change log</h2>
+      <ul className="mt-2 space-y-1 text-sm">
+        <li>Opened as a prospect on the sample book.</li>
+        {business.visits.map((visit) => (
+          <li key={`log_${visit.id}`}>{visit.at}: outcome {visit.outcome.replaceAll("_", " ")} moved the stage to {stage}.</li>
+        ))}
+        {business.leadAt ? <li>{business.leadAt}: marked as a lead. Visits kept.</li> : null}
+        {business.customerName ? <li>Marked won. {t("customer")} record name stays {business.customerName}.</li> : null}
+      </ul>
+      <h2 className="mt-6 text-lg font-semibold">Visit timeline</h2>
+      <ol className="mt-2 space-y-2 border-l border-border pl-3 text-sm">
+        {business.visits.map((visit) => (
+          <li key={visit.id}>
+            <p className="font-medium">{visit.outcome.replaceAll("_", " ")}</p>
+            <p className="text-muted-foreground">{visit.at} · {visit.spokeWith} {visit.role}</p>
+            {visit.notes ? <p>{visit.notes}</p> : null}
+          </li>
+        ))}
+        {business.leadAt ? <li>Lead opened {business.leadAt}</li> : null}
+        {business.customerName ? <li>Converted to {t("customer", "singular", "lower")} without dropping the visit history.</li> : null}
+      </ol>
+    </div>
+  );
+}
+
+export function ChannelScreen() {
+  const { data } = useCanvass();
+  return (
+    <div>
+      <PageHeader eyebrow="Canvass" title="Referral and bid channels" description="Short lists from the workbook. Fake rows ship with the prototype." />
+      <h2 className="text-lg font-semibold">Referral channel</h2>
+      <ul className="mt-2 space-y-2">
+        {data.referrals.map((item) => (
+          <li key={item.id} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
+            <p className="font-medium">{item.name}</p>
+            <p>{item.town} · Ask {item.askFor}</p>
+            <p className="text-muted-foreground">{item.whatToAsk}</p>
+          </li>
+        ))}
+      </ul>
+      <h2 className="mt-4 text-lg font-semibold">Bid channel</h2>
+      <ul className="mt-2 space-y-2">
+        {data.bids.map((item) => (
+          <li key={item.id} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
+            <p className="font-medium">{item.entity}</p>
+            <p>{item.type} · {item.county}</p>
+            <p className="text-muted-foreground">{item.notes}</p>
+          </li>
+        ))}
+      </ul>
+      <Button
+        className="mt-4 h-11"
+        variant="outline"
+        onClick={() => {
+          const lines = [["bizId", "name", "at", "outcome", "spokeWith", "notes", "followUp"]];
+          for (const business of data.businesses) {
+            for (const visit of business.visits) {
+              lines.push([business.bizId, business.name, visit.at, visit.outcome, visit.spokeWith, visit.notes, visit.followUp]);
+            }
+          }
+          const csv = lines.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
+          const blob = new Blob([csv], { type: "text/csv" });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "canvass-visits.csv";
+          link.click();
+          URL.revokeObjectURL(url);
+        }}
+      >
+        Export visits CSV
+      </Button>
+    </div>
+  );
+}
