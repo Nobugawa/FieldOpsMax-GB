@@ -170,6 +170,12 @@ select {
   color: inherit;
 }
 
+select {
+  appearance: menulist;
+  height: 44px;
+  max-height: 44px;
+}
+
 @media (min-width: 768px) {
   [data-slot="sheet-content"][data-side="bottom"] {
     left: max(1rem, calc(50% - 360px));

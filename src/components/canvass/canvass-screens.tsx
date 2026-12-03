@@ -346,11 +346,6 @@ export function VisitScreen() {
           </div>
         </div>
       ) : null}
-      {saved && wantsLead(picked) ? (
-        <div className="mt-4">
-          <ConvertCustomerForm business={stop} />
-        </div>
-      ) : null}
       {saved ? <p className="mt-3 text-sm" role="status">Visit recorded. It syncs when you are signed in and online.</p> : null}
     </div>
   );
@@ -359,7 +354,7 @@ export function VisitScreen() {
 export function ProspectScreen() {
   const params = useSearchParams();
   const id = params.get("id") ?? "";
-  const { data, acceptLead, acceptCustomer, source } = useCanvass();
+  const { data, acceptLead, source } = useCanvass();
   const { client, session } = useSession();
   const { t } = useTerms();
   const business = data.businesses.find((item) => item.id === id);
@@ -389,17 +384,15 @@ export function ProspectScreen() {
         {!business.leadAt && (business.stage === "interested" || business.stage === "contact_made") ? (
           <Button className="h-11" variant="outline" onClick={() => acceptLead(business.id)}>Convert to lead</Button>
         ) : null}
-        {business.leadAt && !business.customerName && !business.customerId ? (
-          <Button className="h-11" onClick={() => acceptCustomer(business.id)}>Make {t("customer", "singular", "lower")}</Button>
-        ) : null}
-        {!business.customerId ? (
-          <Button className="h-11" variant="outline" onClick={() => setShowConvert(true)}>Convert to customer</Button>
+        {business.customerId || business.customerName ? (
+          <Link className="inline-flex h-11 items-center text-sm underline" href={business.customerId && source === "live" ? `/customers/record?id=${business.customerId}` : "/customers/"}>
+            Customer: {business.customerName || business.name}
+          </Link>
         ) : (
-          <p className="text-sm" role="status">Converted. <Link className="underline" href={source === "live" ? `/customers/record?id=${business.customerId}` : "/customers/"}>Open the customer</Link></p>
+          <Button className="h-11" variant="outline" onClick={() => setShowConvert(true)}>Convert to customer</Button>
         )}
       </div>
       {showConvert && !business.customerId ? <div className="mt-4"><ConvertCustomerForm business={business} /></div> : null}
-      {business.customerName ? <p className="mt-2 text-sm">Won. History stays on this prospect. {t("customer")}: {business.customerName}</p> : null}
       <h2 className="mt-6 text-lg font-semibold">Visit timeline</h2>
       <ol className="mt-2 space-y-2 border-l border-border pl-3 text-sm">
         {business.visits.map((visit) => (
@@ -482,7 +475,7 @@ function PlatformField({ value, onChange }: { value: string; onChange: (value: s
       <Label htmlFor="platform">Platform</Label>
       <select
         id="platform"
-        className="h-11 rounded-lg px-2"
+        className="h-11 w-full rounded-lg border border-[#5c564c] bg-white px-2 text-foreground"
         value={adding ? "__add" : selected}
         onChange={(event) => {
           if (event.target.value === "__add") {
@@ -506,6 +499,7 @@ function PlatformField({ value, onChange }: { value: string; onChange: (value: s
             setOptions((current) => current.includes(name) ? current : [...current, name]);
             onChange(name);
             setAdding(false);
+            setCustom("");
             if (session) {
               loadMembership(getSupabase()).then((member) => {
                 if (member) return addPlatform(getSupabase(), member.tenantId, name);
@@ -513,6 +507,7 @@ function PlatformField({ value, onChange }: { value: string; onChange: (value: s
               }).catch(() => undefined);
             }
           }}>Save</Button>
+          <Button type="button" variant="outline" className="h-11" onClick={() => { setAdding(false); setCustom(""); }}>Cancel</Button>
         </div>
       ) : null}
     </div>
