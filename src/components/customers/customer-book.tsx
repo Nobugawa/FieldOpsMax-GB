@@ -18,6 +18,7 @@ import {
 import { PageHeader } from "@/components/shell/page-header";
 import { StatusChip } from "@/components/status-chip";
 import { EmptyState, ErrorState } from "@/components/states";
+import { CustomerEditor } from "@/components/customers/customer-editor";
 import { LiveCustomerList, labelize } from "@/components/customers/live-customers";
 import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
 import { useSession } from "@/lib/supabase/auth";
@@ -249,6 +250,38 @@ export function CustomerDetail({ id }: { id: string }) {
       ) : (
         <p className="mb-4 text-sm text-muted-foreground">{customer.email}</p>
       )}
+      <CustomerEditor
+        live={false}
+        customer={{
+          id: customer.id,
+          displayName: customer.displayName,
+          companyName: profile.accountType === "commercial" ? customer.displayName : "",
+          email: customer.email ?? "",
+          mobile: "",
+          phone: customer.phone,
+          accountType: profile.accountType,
+          accountSubtype: profile.subtype,
+          status: profile.status,
+          needsReview: profile.needsReview,
+          reviewReasons: profile.reasons,
+          notes: customer.notes,
+          city: "",
+          brands: profile.brands,
+          locations: properties.map((property) => ({
+            id: property.id,
+            label: property.label,
+            line1: property.street,
+            line2: "",
+            city: property.city,
+            state: property.state,
+            postalCode: property.postalCode,
+            isPrimary: true,
+            isBilling: false,
+            accessNotes: "",
+          })),
+          contacts: [{ id: `${customer.id}-primary`, name: customer.displayName, relationship: "Primary", email: customer.email ?? "", mobile: "", phone: customer.phone, isPrimary: true }],
+        }}
+      />
       <section>
         <h2 className="font-serif text-xl font-semibold">{t("property", "plural")}</h2>
         {properties.length === 0 ? (

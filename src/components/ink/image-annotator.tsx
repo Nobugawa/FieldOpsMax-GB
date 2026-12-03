@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useStylus } from "@/lib/ink/use-stylus";
+import { blobToDataUrl, compressJpeg } from "@/lib/ink/compress-photo";
 import type { AnnotationLayer, InkStroke, PhotoAnnotation } from "@/lib/ink/types";
 
 const TOOLS = ["pen", "arrow", "rect", "circle", "text", "highlight", "blur", "measure"] as const;
@@ -16,7 +17,7 @@ function render(ctx: CanvasRenderingContext2D, image: HTMLImageElement | null, l
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.fillStyle = "#1e4d3a";
     ctx.font = "20px Arial";
-    ctx.fillText("Leasing sign placeholder", 24, 48);
+    ctx.fillText("Add a photo to mark up", 24, 48);
   }
   for (const layer of layers) {
     ctx.save();
@@ -64,7 +65,7 @@ function render(ctx: CanvasRenderingContext2D, image: HTMLImageElement | null, l
   }
 }
 
-export function ImageAnnotator({ sourceId = "photo", onSave }: { sourceId?: string; onSave?: (doc: PhotoAnnotation) => void }) {
+export function ImageAnnotator({ sourceId = "photo", onSave, onPhoto }: { sourceId?: string; onSave?: (doc: PhotoAnnotation) => void; onPhoto?: (dataUrl: string) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
@@ -74,6 +75,22 @@ export function ImageAnnotator({ sourceId = "photo", onSave }: { sourceId?: stri
   const [draft, setDraft] = useState<AnnotationLayer | null>(null);
   const [text, setText] = useState("Note");
   const color = "#b42318";
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  async function loadPhoto(file: File | undefined) {
+    if (!file) return;
+    const jpeg = await compressJpeg(file, 2560);
+    const dataUrl = await blobToDataUrl(jpeg);
+    const image = new Image();
+    image.onload = () => {
+      imageRef.current = image;
+      setLayers([]);
+      paint([]);
+      onPhoto?.(dataUrl);
+    };
+    image.src = dataUrl;
+  }
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -164,7 +181,13 @@ export function ImageAnnotator({ sourceId = "photo", onSave }: { sourceId?: stri
       {tool === "text" ? (
         <input value={text} onChange={(event) => setText(event.target.value)} aria-label="Annotation text" className="mb-2 h-10 w-full max-w-xs rounded-lg border px-2" />
       ) : null}
-      <canvas ref={canvasRef} width={680} height={320} className="w-full max-w-[680px] touch-none rounded-2xl border border-border" aria-label="Photo annotation" />
+      <div className="mb-2 flex flex-wrap gap-2">
+        <Button type="button" variant="outline" className="h-11" onClick={() => cameraRef.current?.click()}>Take photo</Button>
+        <Button type="button" variant="outline" className="h-11" onClick={() => fileRef.current?.click()}>Choose file</Button>
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take photo" onChange={(event) => { void loadPhoto(event.target.files?.[0]); event.target.value = ""; }} />
+        <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Choose a photo" onChange={(event) => { void loadPhoto(event.target.files?.[0]); event.target.value = ""; }} />
+      </div>
+      <canvas ref={canvasRef} width={680} height={320} className="w-full max-w-[680px] touch-none rounded-2xl border border-[#5c564c] bg-white" aria-label="Photo annotation" />
       <div className="mt-2 flex flex-wrap gap-2">
         <Button type="button" variant="outline" className="h-9" onClick={() => setLayers((current) => { const next = current.slice(0, -1); if (current.at(-1)) setRedo((rows) => [current.at(-1)!, ...rows]); paint(next); return next; })}>Undo</Button>
         <Button type="button" variant="outline" className="h-9" disabled={redo.length === 0} onClick={() => setRedo((rows) => { const [first, ...rest] = rows; if (first) setLayers((current) => { const next = [...current, first]; paint(next); return next; }); return rest; })}>Redo</Button>

@@ -10,6 +10,7 @@ import { useTerms } from "@/lib/terminology-context";
 import { brandOf } from "@/lib/data/selectors";
 import { formatPhone, telHref } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase/client";
+import { CustomerEditor } from "@/components/customers/customer-editor";
 import { loadCustomerDetail, loadCustomerDirectory, type CustomerDetail, type CustomerRow } from "@/lib/customers-repo";
 
 const TYPES = ["all", "residential", "commercial"] as const;
@@ -175,6 +176,7 @@ export function LiveCustomerDetail({ id }: { id: string }) {
           ))}
         </ul>
       </section>
+      <CustomerEditor customer={row} live />
     </div>
   );
 }

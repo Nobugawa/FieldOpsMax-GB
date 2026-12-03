@@ -187,10 +187,12 @@ export function mapLiveCanvass(bundle: LiveBundle): { data: CanvassDataset; note
   for (const row of bundle.visits) {
     const outcome = cell(row, "outcome");
     if (outcome && !OUTCOMES.has(outcome)) notes.push(`Unknown visit outcome "${outcome}". Shown as typed.`);
+    const outcomes = Array.isArray(row.outcomes) ? row.outcomes.map(String).filter((item) => OUTCOMES.has(item)) : [];
     const visit: CanvassVisit = {
       id: cell(row, "id"),
       at: cell(row, "visited_at"),
-      outcome: (outcome || "left_materials") as VisitOutcome,
+      outcome: (outcome || outcomes[0] || "left_materials") as VisitOutcome,
+      outcomes: outcomes as VisitOutcome[],
       spokeWith: cell(row, "spoke_with"),
       role: cell(row, "spoke_with_role"),
       leaveBehinds: Array.isArray(row.leave_behinds) ? row.leave_behinds.map(String) : [],
@@ -386,6 +388,7 @@ function toBusiness(
     visits: visits.sort((a, b) => b.at.localeCompare(a.at)),
     leadAt: cell(site, "lead_at") || null,
     customerName: cell(site, "customer_name") || null,
+    customerId: cell(site, "customer_id") || customObject(site.custom_fields).customer_id || null,
   };
 }
 

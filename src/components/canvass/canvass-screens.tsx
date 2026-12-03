@@ -11,6 +11,8 @@ import { HandwritingArea } from "@/components/ink/handwriting-area";
 import { ImageAnnotator } from "@/components/ink/image-annotator";
 import { useCanvass } from "@/lib/canvass/store";
 import { CANVASS_STAGES, SIDE_STAGES, VISIT_OUTCOMES, wantsLead, type VisitOutcome } from "@/lib/canvass/types";
+import { friendlyLeaveBehind, primaryOutcome, toggleOutcome } from "@/lib/canvass/visit-outcomes";
+import { ConvertCustomerForm } from "@/components/canvass/convert-customer";
 import { CanvassStatus } from "@/components/canvass/canvass-status";
 import { loadChangeLog, type ChangeLine } from "@/lib/canvass-repo";
 import { useSession } from "@/lib/supabase/auth";
@@ -108,7 +110,8 @@ export function FunnelScreen() {
   for (const visit of visits) {
     const day = visit.at.slice(0, 10);
     byDay.set(day, (byDay.get(day) ?? 0) + 1);
-    outcomes.set(visit.outcome, (outcomes.get(visit.outcome) ?? 0) + 1);
+    const picked = visit.outcomes?.length ? visit.outcomes : [visit.outcome];
+    for (const name of picked) outcomes.set(name, (outcomes.get(name) ?? 0) + 1);
   }
   const due = data.businesses.filter((item) => item.followUp && item.followUp <= "2026-12-03" && item.stage !== "won" && item.stage !== "lost" && item.stage !== "do_not_contact");
   return (
@@ -189,7 +192,7 @@ export function RouteScreen() {
                   <p className="font-medium">{business.name}</p>
                   <p className="text-sm">Ask for {business.askFor}</p>
                   <p className="text-sm text-muted-foreground">{business.pitchAngle}</p>
-                  <p className="text-sm">Leave {business.leaveBehind}</p>
+                  <p className="text-sm">Leave {friendlyLeaveBehind(business.leaveBehind)}</p>
                   <p className="text-sm">Capture {business.intelToCapture}</p>
                   <div className="mt-2 flex gap-3 text-sm">
                     <Link className="underline" href={`/canvass/visit?id=${business.id}`}>Log visit</Link>
@@ -210,7 +213,7 @@ export function VisitScreen() {
   const id = params.get("id") ?? "";
   const { data, logVisit } = useCanvass();
   const business = data.businesses.find((item) => item.id === id);
-  const [outcome, setOutcome] = useState<VisitOutcome>("left_materials");
+  const [picked, setPicked] = useState<VisitOutcome[]>(["left_materials"]);
   const [spokeWith, setSpokeWith] = useState("");
   const [role, setRole] = useState("");
   const [fmCompany, setFmCompany] = useState("");
@@ -218,7 +221,8 @@ export function VisitScreen() {
   const [pmCompany, setPmCompany] = useState("");
   const [notes, setNotes] = useState("");
   const [followUp, setFollowUp] = useState("");
-  const [photo, setPhoto] = useState("");
+  const [photos, setPhotos] = useState<{ id: string; dataUrl: string; annotationPng?: string; annotationLayers?: unknown }[]>([]);
+  const [activePhoto, setActivePhoto] = useState<string | null>(null);
   const [handwriting, setHandwriting] = useState("");
   const [inkStrokes, setInkStrokes] = useState<unknown>([]);
   const [annotationPng, setAnnotationPng] = useState("");
@@ -234,7 +238,8 @@ export function VisitScreen() {
     logVisit(stop.id, {
       id: crypto.randomUUID(),
       at: new Date().toISOString(),
-      outcome,
+      outcome: primaryOutcome(picked) as VisitOutcome,
+      outcomes: picked,
       spokeWith,
       role,
       leaveBehinds: checked,
@@ -243,7 +248,8 @@ export function VisitScreen() {
       pmCompany,
       notes,
       followUp,
-      photoDataUrl: photo,
+      photoDataUrl: photos[0]?.dataUrl ?? "",
+      photos,
       handwritingNote: handwriting,
       inkStrokes,
       annotationPng,
@@ -259,7 +265,7 @@ export function VisitScreen() {
       <CanvassStatus />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Outcome">
         {VISIT_OUTCOMES.map((item) => (
-          <button key={item.id} type="button" aria-pressed={outcome === item.id} onClick={() => setOutcome(item.id)} className={`rounded-full px-3 py-2 text-sm ${outcome === item.id ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+          <button key={item.id} type="button" aria-pressed={picked.includes(item.id)} onClick={() => setPicked((current) => toggleOutcome(current, item.id) as VisitOutcome[])} className={`rounded-full px-3 py-2 text-sm ${picked.includes(item.id) ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
             {item.label}
           </button>
         ))}
@@ -273,7 +279,7 @@ export function VisitScreen() {
         {leave.map((item) => (
           <label key={item} className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={checked.includes(item)} onChange={() => setChecked((rows) => rows.includes(item) ? rows.filter((row) => row !== item) : [...rows, item])} />
-            {item}
+            {friendlyLeaveBehind(item)}
           </label>
         ))}
         <Label htmlFor="fm">FM company</Label>
@@ -286,26 +292,41 @@ export function VisitScreen() {
         <Input id="notes" value={notes} onChange={(event) => setNotes(event.target.value)} className="h-11" />
         <Label htmlFor="follow">Follow-up date</Label>
         <Input id="follow" type="date" value={followUp} onChange={(event) => setFollowUp(event.target.value)} className="h-11" />
-        <Label htmlFor="photo">Photo</Label>
-        <input id="photo" type="file" accept="image/*,video/*" capture="environment" onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = () => setPhoto(String(reader.result));
-          reader.readAsDataURL(file);
-        }} />
-        {photo ? <img src={photo} alt="Visit" className="h-32 w-full rounded-xl object-cover" /> : null}
+        {photos.length ? (
+          <ul className="flex gap-2 overflow-x-auto">
+            {photos.map((shot) => (
+              <li key={shot.id}>
+                <button type="button" className={`rounded-xl border-2 ${shot.id === activePhoto ? "border-primary" : "border-transparent"}`} onClick={() => setActivePhoto(shot.id)}>
+                  <img src={shot.annotationPng || shot.dataUrl} alt="" className="h-16 w-16 rounded-lg object-cover" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
       <div className="mt-4">
         <HandwritingArea onSave={(doc) => { setHandwriting(doc.pngDataUrl); setInkStrokes(doc.strokes); }} />
       </div>
       <div className="mt-4">
-        <ImageAnnotator sourceId={business.id} onSave={(doc) => { setAnnotationPng(doc.pngDataUrl); setAnnotationLayers(doc.layers); }} />
+        <ImageAnnotator
+          sourceId={business.id}
+          onPhoto={(dataUrl) => {
+            const shotId = crypto.randomUUID();
+            setPhotos((rows) => [...rows, { id: shotId, dataUrl }]);
+            setActivePhoto(shotId);
+          }}
+          onSave={(doc) => {
+            setAnnotationPng(doc.pngDataUrl);
+            setAnnotationLayers(doc.layers);
+            setPhotos((rows) => rows.map((row) => row.id === activePhoto ? { ...row, annotationPng: doc.pngDataUrl, annotationLayers: doc.layers } : row));
+          }}
+        />
       </div>
       <Button
         className="mt-4 h-12 w-full"
         onClick={() => {
-          if (wantsLead(outcome)) setAskLead(true);
+          if (!picked.length) return;
+          if (wantsLead(picked)) setAskLead(true);
           else save(false);
         }}
       >
@@ -321,6 +342,11 @@ export function VisitScreen() {
           </div>
         </div>
       ) : null}
+      {saved && wantsLead(picked) ? (
+        <div className="mt-4">
+          <ConvertCustomerForm business={stop} />
+        </div>
+      ) : null}
       {saved ? <p className="mt-3 text-sm" role="status">Visit recorded. It syncs when you are signed in and online.</p> : null}
     </div>
   );
@@ -334,6 +360,7 @@ export function ProspectScreen() {
   const { t } = useTerms();
   const business = data.businesses.find((item) => item.id === id);
   const [serverLog, setServerLog] = useState<ChangeLine[]>([]);
+  const [showConvert, setShowConvert] = useState(false);
   useEffect(() => {
     if (!session || source !== "live" || !id) return;
     loadChangeLog(client, id).then(setServerLog).catch(() => setServerLog([]));
@@ -351,10 +378,16 @@ export function ProspectScreen() {
         {!business.leadAt && (business.stage === "interested" || business.stage === "contact_made") ? (
           <Button className="h-11" variant="outline" onClick={() => acceptLead(business.id)}>Convert to lead</Button>
         ) : null}
-        {business.leadAt && !business.customerName ? (
+        {business.leadAt && !business.customerName && !business.customerId ? (
           <Button className="h-11" onClick={() => acceptCustomer(business.id)}>Make {t("customer", "singular", "lower")}</Button>
         ) : null}
+        {!business.customerId ? (
+          <Button className="h-11" variant="outline" onClick={() => setShowConvert(true)}>Convert to customer</Button>
+        ) : (
+          <p className="text-sm" role="status">Converted. <Link className="underline" href={source === "live" ? `/customers/record?id=${business.customerId}` : "/customers/"}>Open the customer</Link></p>
+        )}
       </div>
+      {showConvert && !business.customerId ? <div className="mt-4"><ConvertCustomerForm business={business} /></div> : null}
       {business.customerName ? <p className="mt-2 text-sm">Won. History stays on this prospect. {t("customer")}: {business.customerName}</p> : null}
       <h2 className="mt-6 text-lg font-semibold">Change log</h2>
       <ul className="mt-2 space-y-1 text-sm">

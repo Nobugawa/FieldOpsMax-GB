@@ -14,6 +14,19 @@ export type { Membership } from "@/lib/canvass/map-live";
 
 const PAGE = 1000;
 
+const VISIT_COLUMNS = "id, site_id, visited_at, outcome, outcomes, spoke_with, spoke_with_role, leave_behinds, intel_fm_company, intel_platform, intel_management_company, notes, follow_up_date, photo_attachment_ids, ink_document_id, deleted_at";
+
+async function selectVisits(client: SupabaseClient): Promise<Row[]> {
+  try {
+    return await selectAll(client, "canvass_visits", VISIT_COLUMNS, true);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/outcomes/i.test(message)) throw error;
+    logDiagnostic("canvass_visits.outcomes is missing", "Apply docs/migrations/v107_canvass_outcomes.sql. Using the primary outcome only.");
+    return selectAll(client, "canvass_visits", VISIT_COLUMNS.replace("outcome, outcomes,", "outcome,"), true);
+  }
+}
+
 async function selectAll(client: SupabaseClient, table: string, columns: string, softDelete: boolean): Promise<Row[]> {
   let list = columns;
   const rows: Row[] = [];
@@ -72,11 +85,11 @@ export async function loadLiveCanvass(client: SupabaseClient): Promise<{ data: C
     return { data: emptyDataset(), membership: null, notice: "Signed in, but this email is not on the staff list yet." };
   }
   const [sites, routes, stops, links, visits, bids, targets] = await Promise.all([
-    selectAll(client, "canvass_sites", "id, tenant_id, site_kind, parent_site_id, biz_code, name, category, address, line1, city, town, phone, website, latitude, longitude, fit, priority, target_type_id, ask_for, leave_behind, pitch_angle, intel_prompt, owner_name, manager_name, loop_code, stop_number, stage, lead_at, customer_name, follow_up_date, notes, custom_fields, legacy_id, deleted_at", true),
+    selectAll(client, "canvass_sites", "id, tenant_id, site_kind, parent_site_id, biz_code, name, category, address, line1, city, town, phone, website, latitude, longitude, fit, priority, target_type_id, ask_for, leave_behind, pitch_angle, intel_prompt, owner_name, manager_name, loop_code, stop_number, stage, lead_at, customer_name, customer_id, follow_up_date, notes, custom_fields, legacy_id, deleted_at", true),
     selectAll(client, "canvass_routes", "id, code, name, title, day_label, planned_on, status, drive_minutes, miles, drive_summary, maps_legs, deleted_at", true),
     selectAll(client, "canvass_stops", "id, route_id, site_id, stop_order, stop_kind, stop_name, stop_address, google_maps_url, deleted_at", true),
     selectAll(client, "canvass_stop_sites", "tenant_id, stop_id, site_id", false),
-    selectAll(client, "canvass_visits", "id, site_id, visited_at, outcome, spoke_with, spoke_with_role, leave_behinds, intel_fm_company, intel_platform, intel_management_company, notes, follow_up_date, photo_attachment_ids, ink_document_id, deleted_at", true),
+    selectVisits(client),
     selectAll(client, "bid_issuers", "id, name, issuer_type, county, purchasing_url, portal_url, portal_name, notes, custom_fields, deleted_at", true),
     selectAll(client, "canvass_target_types", "id, name, deleted_at", true),
   ]);
@@ -204,6 +217,7 @@ export async function saveLiveVisit(
     spoke_with: visit.spokeWith || null,
     spoke_with_role: visit.role || null,
     outcome: visit.outcome,
+    outcomes: visit.outcomes?.length ? visit.outcomes : [visit.outcome],
     follow_up_date: visit.followUp || null,
     leave_behinds: visit.leaveBehinds,
     intel_fm_company: visit.fmCompany || null,
@@ -212,20 +226,41 @@ export async function saveLiveVisit(
     notes: visit.notes || null,
     client_created_at: visit.at,
   };
-  const saved = await client.from("canvass_visits").upsert(visitRow, { onConflict: "id" });
+  let saved = await client.from("canvass_visits").upsert(visitRow, { onConflict: "id" });
+  if (saved.error && /outcomes/i.test(saved.error.message)) {
+    logDiagnostic("canvass_visits.outcomes is missing", "Apply docs/migrations/v107_canvass_outcomes.sql. Saved the primary outcome only.");
+    const { outcomes: _ignored, ...withoutOutcomes } = visitRow;
+    void _ignored;
+    saved = await client.from("canvass_visits").upsert(withoutOutcomes, { onConflict: "id" });
+  }
   if (saved.error) {
     logDiagnostic("canvass_visits upsert failed", `${saved.error.message}. Columns: ${Object.keys(visitRow).join(", ")}`);
     throw new Error(saved.error.message);
   }
 
-  let photoId: string | null = null;
+  const photoIds: string[] = [];
   let inkId: string | null = null;
   try {
-    if (visit.photoDataUrl.startsWith("data:")) {
-      const file = dataUrlToBlob(visit.photoDataUrl);
-      if (file) {
-        const kind = file.ext === "mp4" || file.ext === "webm" || file.ext === "mov" ? "video" : "photo";
-        photoId = await uploadBlob(client, membership.tenantId, businessId, file.blob, file.ext, visit.id, kind);
+    const shots = visit.photos?.length ? visit.photos : visit.photoDataUrl ? [{ id: visit.id, dataUrl: visit.photoDataUrl, annotationPng: visit.annotationPng, annotationLayers: visit.annotationLayers }] : [];
+    for (const shot of shots) {
+      if (!shot.dataUrl.startsWith("data:")) continue;
+      const file = dataUrlToBlob(shot.dataUrl);
+      if (!file) continue;
+      const photoId = await uploadBlob(client, membership.tenantId, businessId, file.blob, "jpg", visit.id, "photo");
+      photoIds.push(photoId);
+      if (shot.annotationPng?.startsWith("data:")) {
+        const flat = dataUrlToBlob(shot.annotationPng);
+        if (flat) {
+          const rendered = await uploadBlob(client, membership.tenantId, businessId, flat.blob, "png", visit.id, "annotation");
+          const annotation = await client.from("photo_annotations").insert({
+            id: crypto.randomUUID(),
+            tenant_id: membership.tenantId,
+            source_attachment_id: photoId,
+            layers: shot.annotationLayers ?? [],
+            rendered_attachment_id: rendered,
+          });
+          if (annotation.error) logDiagnostic("photo_annotations insert failed", annotation.error.message);
+        }
       }
     }
     if (visit.handwritingNote.startsWith("data:")) {
@@ -250,23 +285,9 @@ export async function saveLiveVisit(
         }
       }
     }
-    if (visit.annotationPng?.startsWith("data:") && photoId) {
-      const file = dataUrlToBlob(visit.annotationPng);
-      if (file) {
-        const rendered = await uploadBlob(client, membership.tenantId, businessId, file.blob, file.ext, visit.id, "annotation");
-        const annotation = await client.from("photo_annotations").insert({
-          id: crypto.randomUUID(),
-          tenant_id: membership.tenantId,
-          source_attachment_id: photoId,
-          layers: visit.annotationLayers ?? [],
-          rendered_attachment_id: rendered,
-        });
-        if (annotation.error) logDiagnostic("photo_annotations insert failed", annotation.error.message);
-      }
-    }
-    if (photoId || inkId) {
+    if (photoIds.length || inkId) {
       const linked = await client.from("canvass_visits").update({
-        photo_attachment_ids: photoId ? [photoId] : [],
+        photo_attachment_ids: photoIds,
         ink_document_id: inkId,
       }).eq("id", visit.id);
       if (linked.error) logDiagnostic("canvass_visits media update failed", linked.error.message);

@@ -26,6 +26,7 @@ type CanvassValue = {
   markStage: (businessId: string, stage: string) => void;
   acceptLead: (businessId: string) => void;
   acceptCustomer: (businessId: string) => void;
+  markConverted: (businessId: string, customerId: string, name: string) => void;
   flush: () => void;
 };
 
@@ -254,6 +255,13 @@ export function CanvassProvider({ children }: { children: ReactNode }) {
         }
         void saveLiveStage(client, businessId, { ...patch, lead_confirmed_by: member.staffId, lead_confirmed_at: at }).catch((error) => {
           logDiagnostic("Lead was not saved", error instanceof Error ? error.message : String(error));
+        });
+      },
+      markConverted: (businessId, customerId, name) => {
+        withBusiness(businessId, (row) => {
+          row.customerId = customerId;
+          row.customerName = name;
+          row.customFields = { ...row.customFields, customer_id: customerId };
         });
       },
       acceptCustomer: (businessId) => {

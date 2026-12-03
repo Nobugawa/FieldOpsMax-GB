@@ -40,6 +40,8 @@ export type CanvassVisit = {
   id: string;
   at: string;
   outcome: VisitOutcome;
+  /** Every selected chip. Empty on older rows that only stored outcome. */
+  outcomes?: VisitOutcome[];
   spokeWith: string;
   role: string;
   leaveBehinds: string[];
@@ -54,6 +56,7 @@ export type CanvassVisit = {
   inkStrokes?: unknown;
   annotationPng?: string;
   annotationLayers?: unknown;
+  photos?: { id: string; dataUrl: string; annotationPng?: string; annotationLayers?: unknown }[];
 };
 
 export type CanvassBusiness = {
@@ -85,6 +88,7 @@ export type CanvassBusiness = {
   visits: CanvassVisit[];
   leadAt: string | null;
   customerName: string | null;
+  customerId?: string | null;
 };
 
 export type CanvassPlaza = {
@@ -160,6 +164,7 @@ export function stageForOutcome(outcome: VisitOutcome): CanvassStage | null {
   return "visited";
 }
 
-export function wantsLead(outcome: VisitOutcome): boolean {
-  return outcome === "interested" || outcome === "callback_requested";
+export function wantsLead(outcome: VisitOutcome | VisitOutcome[]): boolean {
+  const picked = Array.isArray(outcome) ? outcome : [outcome];
+  return picked.includes("interested") || picked.includes("callback_requested");
 }
