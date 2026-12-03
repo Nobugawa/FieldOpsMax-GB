@@ -65,8 +65,10 @@ export function cityLine(city: string, state: string, postal: string): string {
   return `${city}, ${state} ${postal}`;
 }
 
-/** Dec 1 2026 3:24 PM ET */
-export function formatEt(iso: string): string {
+/** Dec 2, 2026 11:22 PM ET. The only clock format in the app. */
+export function formatEt(value: string | Date): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return typeof value === "string" ? value : "";
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: OFFICE_TZ,
     month: "short",
@@ -75,17 +77,11 @@ export function formatEt(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
-  }).formatToParts(new Date(iso));
+  }).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("month")} ${get("day")} ${get("year")} ${get("hour")}:${get("minute")} ${get("dayPeriod")} ET`;
+  return `${get("month")} ${get("day")}, ${get("year")} ${get("hour")}:${get("minute")} ${get("dayPeriod")} ET`;
 }
 
 export function formatStamp(iso: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: OFFICE_TZ,
-  }).format(new Date(iso));
+  return formatEt(iso);
 }

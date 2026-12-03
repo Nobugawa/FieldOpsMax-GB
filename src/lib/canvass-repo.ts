@@ -130,29 +130,31 @@ async function attachSignedPhotos(client: SupabaseClient, data: CanvassDataset, 
   };
 }
 
-export type ChangeLine = { at: string; detail: string };
-
-export async function loadChangeLog(client: SupabaseClient, siteId: string): Promise<ChangeLine[]> {
+export async function loadChangeLog(client: SupabaseClient, siteId: string): Promise<Row[]> {
   const { data, error } = await client
     .from("record_change_log")
-    .select("occurred_at, action, entity_table, new_values")
+    .select("occurred_at, action, entity_table, entity_id, old_values, new_values")
     .or(`entity_id.eq.${siteId},parent_id.eq.${siteId}`)
     .order("occurred_at", { ascending: false })
-    .limit(40);
+    .limit(80);
   if (error) {
     logDiagnostic("record_change_log select failed", error.message);
     throw new Error(error.message);
   }
-  return (data ?? []).map((row) => {
-    const record = row as Row;
-    const next = record.new_values && typeof record.new_values === "object" ? (record.new_values as Row) : {};
-    const stage = next.stage ? ` stage ${String(next.stage)}` : "";
-    const outcome = next.outcome ? ` outcome ${String(next.outcome)}` : "";
-    return {
-      at: cell(record, "occurred_at"),
-      detail: `${cell(record, "action")} ${cell(record, "entity_table")}${stage}${outcome}`.trim(),
-    };
-  });
+  return (data ?? []) as unknown as Row[];
+}
+
+export async function updateLiveVisit(client: SupabaseClient, visitId: string, patch: Record<string, unknown>): Promise<void> {
+  let saved = await client.from("canvass_visits").update(patch).eq("id", visitId);
+  if (saved.error && /outcomes/i.test(saved.error.message)) {
+    const { outcomes: _ignored, ...rest } = patch;
+    void _ignored;
+    saved = await client.from("canvass_visits").update(rest).eq("id", visitId);
+  }
+  if (saved.error) {
+    logDiagnostic("canvass_visits update failed", saved.error.message);
+    throw new Error(saved.error.message);
+  }
 }
 
 export function isOfflineError(error: unknown): boolean {

@@ -57,6 +57,7 @@ export type CanvassVisit = {
   annotationPng?: string;
   annotationLayers?: unknown;
   photos?: { id: string; dataUrl: string; annotationPng?: string; annotationLayers?: unknown }[];
+  updatedAt?: string;
 };
 
 export type CanvassBusiness = {

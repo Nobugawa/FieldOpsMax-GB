@@ -5,7 +5,7 @@ import { clearImported, readImported, writeImported } from "@/lib/canvass/idb";
 import { MOCK_CANVASS } from "@/lib/canvass/mock";
 import { enqueueOutbox, readOutbox, removeOutbox, type OutboxItem } from "@/lib/canvass/outbox";
 import { stageForOutcome, type CanvassBusiness, type CanvassDataset, type CanvassVisit } from "@/lib/canvass/types";
-import { isOfflineError, loadLiveCanvass, saveLiveStage, saveLiveVisit, type Membership } from "@/lib/canvass-repo";
+import { isOfflineError, loadLiveCanvass, saveLiveStage, saveLiveVisit, updateLiveVisit, type Membership } from "@/lib/canvass-repo";
 import { logDiagnostic } from "@/lib/diagnostics";
 import { useSession } from "@/lib/supabase/auth";
 
@@ -27,6 +27,7 @@ type CanvassValue = {
   acceptLead: (businessId: string) => void;
   acceptCustomer: (businessId: string) => void;
   markConverted: (businessId: string, customerId: string, name: string) => void;
+  editVisit: (businessId: string, visitId: string, patch: Partial<CanvassVisit>) => void;
   flush: () => void;
 };
 
@@ -255,6 +256,25 @@ export function CanvassProvider({ children }: { children: ReactNode }) {
         }
         void saveLiveStage(client, businessId, { ...patch, lead_confirmed_by: member.staffId, lead_confirmed_at: at }).catch((error) => {
           logDiagnostic("Lead was not saved", error instanceof Error ? error.message : String(error));
+        });
+      },
+      editVisit: (businessId, visitId, patch) => {
+        withBusiness(businessId, (row) => {
+          const visit = row.visits.find((item) => item.id === visitId);
+          if (!visit) return;
+          Object.assign(visit, patch, { updatedAt: new Date().toISOString() });
+        });
+        if (sourceRef.current !== "live") return;
+        const body: Record<string, unknown> = {};
+        if (patch.outcome) body.outcome = patch.outcome;
+        if (patch.outcomes) body.outcomes = patch.outcomes;
+        if (patch.spokeWith !== undefined) body.spoke_with = patch.spokeWith;
+        if (patch.role !== undefined) body.spoke_with_role = patch.role;
+        if (patch.notes !== undefined) body.notes = patch.notes;
+        if (patch.followUp !== undefined) body.follow_up_date = patch.followUp || null;
+        if (patch.at) body.visited_at = patch.at;
+        void updateLiveVisit(client, visitId, body).catch((error) => {
+          logDiagnostic("Visit edit was not saved", error instanceof Error ? error.message : String(error));
         });
       },
       markConverted: (businessId, customerId, name) => {

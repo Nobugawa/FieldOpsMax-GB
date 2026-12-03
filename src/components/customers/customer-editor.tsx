@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { formatEt } from "@/lib/format-et";
+import { AuditHistory } from "@/components/history/audit-history";
+import type { AuditRow } from "@/lib/audit-summary";
 import { formatPhone } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase/client";
 import { loadMembership } from "@/lib/canvass-repo";
@@ -40,7 +41,7 @@ export function CustomerEditor({ customer, live }: { customer: CustomerDetail; l
   const [draft, setDraft] = useState<Draft>(() => fromCustomer(customer));
   const [locations, setLocations] = useState(customer.locations);
   const [contacts, setContacts] = useState(customer.contacts);
-  const [history, setHistory] = useState<{ at: string; detail: string }[]>(live ? [] : [{ at: "2026-12-02T23:15:00-05:00", detail: "sample book opened this account" }]);
+  const [history, setHistory] = useState<AuditRow[]>([]);
   const [names, setNames] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -49,7 +50,7 @@ export function CustomerEditor({ customer, live }: { customer: CustomerDetail; l
     if (!live) return;
     const client = getSupabase();
     const ids = [customer.id, ...customer.locations.map((item) => item.id), ...customer.contacts.map((item) => item.id)];
-    client.from("record_change_log").select("occurred_at, action, entity_table").in("entity_id", ids).order("occurred_at", { ascending: false }).limit(30)
+    client.from("record_change_log").select("occurred_at, action, entity_table, entity_id, old_values, new_values").in("entity_id", ids).order("occurred_at", { ascending: false }).limit(30)
       .then(({ data, error: logError }) => {
         if (logError) {
           setHistory([]);
@@ -57,7 +58,11 @@ export function CustomerEditor({ customer, live }: { customer: CustomerDetail; l
         }
         setHistory((data ?? []).map((row) => ({
           at: String(row.occurred_at),
-          detail: `${row.action} ${row.entity_table}`,
+          action: String(row.action),
+          table: String(row.entity_table),
+          entityId: String(row.entity_id),
+          oldValues: (row.old_values ?? {}) as Record<string, unknown>,
+          newValues: (row.new_values ?? {}) as Record<string, unknown>,
         })));
       });
     client.from("customers").select("id, display_name").is("deleted_at", null).limit(200)
@@ -179,12 +184,7 @@ export function CustomerEditor({ customer, live }: { customer: CustomerDetail; l
           <ContactEditor live={live} customerId={customer.id} contacts={contacts} setContacts={setContacts} confirm={confirm} setConfirm={setConfirm} />
         </form>
       ) : null}
-      <h2 className="mt-6 text-xl font-semibold">History</h2>
-      <ul className="mt-2 space-y-1 text-sm">
-        {history.length === 0 ? <li>No recorded changes yet.</li> : history.map((line) => (
-          <li key={`${line.at}-${line.detail}`}>{formatEt(line.at)} · {line.detail}</li>
-        ))}
-      </ul>
+      <AuditHistory rows={history} extra={live ? [] : [{ at: "2026-12-02T23:15:00-05:00", text: "Sample book opened this account" }]} />
     </section>
   );
 }

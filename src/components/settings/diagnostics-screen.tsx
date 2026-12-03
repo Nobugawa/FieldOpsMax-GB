@@ -6,6 +6,7 @@ import { useCanvass } from "@/lib/canvass/store";
 import { readDiagnostics, subscribeDiagnostics, type Diagnostic } from "@/lib/diagnostics";
 import { useSession } from "@/lib/supabase/auth";
 import { COLUMN_MAP } from "@/lib/canvass-repo";
+import { formatEt } from "@/lib/format";
 
 export function DiagnosticsScreen() {
   const { email, ready } = useSession();
@@ -38,7 +39,7 @@ export function DiagnosticsScreen() {
           {items.map((item) => (
             <li key={`${item.at}-${item.message}`} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
               <p className="font-medium">{item.message}</p>
-              <p className="text-xs text-muted-foreground">{item.at}</p>
+              <p className="text-xs text-muted-foreground">{formatEt(item.at)}</p>
               {item.detail ? <p className="mt-1 break-words">{item.detail}</p> : null}
             </li>
           ))}

@@ -1,10 +1,10 @@
 # Design rules
 
-Field Ops Max v1.0.7. These rules apply to every screen.
+Field Ops Max v1.0.8. These rules apply to every screen.
 
 ## Footer version
 
-The bottom-right of every screen shows the app version. The single source is the `version` field in `package.json`, rendered as `v1.0.7` from `src/lib/version.ts`.
+The bottom-right of every screen shows the app version. The single source is the `version` field in `package.json`, rendered as `v1.0.8` from `src/lib/version.ts`.
 
 ## Terminology
 

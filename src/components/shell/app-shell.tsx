@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, ClipboardList, House, Map, Receipt, Settings, Smartphone, Users } from "lucide-react";
+import { BookOpen, CalendarDays, ClipboardList, House, Map, Receipt, Settings, Smartphone, Users } from "lucide-react";
 import { AccountMenu, AccountNavBlock } from "@/components/shell/account-menu";
 import { useBrandLogos } from "@/components/shell/use-brand-logos";
 import { useSession } from "@/lib/supabase/auth";
@@ -20,6 +20,7 @@ const NAV = [
   { href: "/customers", label: "Customers", icon: Users, mobile: true, term: "customer" as const },
   { href: "/invoices", label: "Money", icon: Receipt, mobile: true, term: "money" as const },
   { href: "/canvass", label: "Canvass", icon: Map, mobile: true, term: null },
+  { href: "/reference", label: "Reference", icon: BookOpen, mobile: true, term: null },
   { href: "/tech", label: "Field", icon: Smartphone, mobile: true, term: null },
   { href: "/settings", label: "Settings", icon: Settings, mobile: true, term: null },
 ];

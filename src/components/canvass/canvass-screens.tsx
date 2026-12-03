@@ -10,11 +10,16 @@ import { PageHeader } from "@/components/shell/page-header";
 import { HandwritingArea } from "@/components/ink/handwriting-area";
 import { ImageAnnotator } from "@/components/ink/image-annotator";
 import { useCanvass } from "@/lib/canvass/store";
-import { CANVASS_STAGES, SIDE_STAGES, VISIT_OUTCOMES, wantsLead, type VisitOutcome } from "@/lib/canvass/types";
+import { CANVASS_STAGES, SIDE_STAGES, VISIT_OUTCOMES, wantsLead, type CanvassVisit, type VisitOutcome } from "@/lib/canvass/types";
 import { friendlyLeaveBehind, primaryOutcome, toggleOutcome } from "@/lib/canvass/visit-outcomes";
 import { ConvertCustomerForm } from "@/components/canvass/convert-customer";
 import { CanvassStatus } from "@/components/canvass/canvass-status";
-import { loadChangeLog, type ChangeLine } from "@/lib/canvass-repo";
+import { loadChangeLog, loadMembership } from "@/lib/canvass-repo";
+import { AuditHistory } from "@/components/history/audit-history";
+import type { AuditRow } from "@/lib/audit-summary";
+import { formatEt } from "@/lib/format";
+import { BUILTIN_PLATFORMS, addPlatform, loadPlatforms } from "@/lib/platforms";
+import { getSupabase } from "@/lib/supabase/client";
 import { useSession } from "@/lib/supabase/auth";
 import { useTerms } from "@/lib/terminology-context";
 
@@ -284,8 +289,7 @@ export function VisitScreen() {
         ))}
         <Label htmlFor="fm">FM company</Label>
         <Input id="fm" value={fmCompany} onChange={(event) => setFmCompany(event.target.value)} className="h-11" />
-        <Label htmlFor="platform">Platform</Label>
-        <Input id="platform" value={platform} onChange={(event) => setPlatform(event.target.value)} className="h-11" />
+        <PlatformField value={platform} onChange={setPlatform} />
         <Label htmlFor="pm">PM company</Label>
         <Input id="pm" value={pmCompany} onChange={(event) => setPmCompany(event.target.value)} className="h-11" />
         <Label htmlFor="notes">Notes</Label>
@@ -359,11 +363,18 @@ export function ProspectScreen() {
   const { client, session } = useSession();
   const { t } = useTerms();
   const business = data.businesses.find((item) => item.id === id);
-  const [serverLog, setServerLog] = useState<ChangeLine[]>([]);
+  const [serverLog, setServerLog] = useState<AuditRow[]>([]);
   const [showConvert, setShowConvert] = useState(false);
   useEffect(() => {
     if (!session || source !== "live" || !id) return;
-    loadChangeLog(client, id).then(setServerLog).catch(() => setServerLog([]));
+    loadChangeLog(client, id).then((rows) => setServerLog(rows.map((row) => ({
+      at: String(row.occurred_at ?? ""),
+      action: String(row.action ?? ""),
+      table: String(row.entity_table ?? ""),
+      entityId: String(row.entity_id ?? ""),
+      oldValues: (row.old_values ?? {}) as Record<string, unknown>,
+      newValues: (row.new_values ?? {}) as Record<string, unknown>,
+    })))).catch(() => setServerLog([]));
   }, [client, id, session, source]);
   if (!business) return <p className="text-sm">That prospect is not in the book.</p>;
   const stage = CANVASS_STAGES.find((item) => item.id === business.stage)?.label;
@@ -389,28 +400,18 @@ export function ProspectScreen() {
       </div>
       {showConvert && !business.customerId ? <div className="mt-4"><ConvertCustomerForm business={business} /></div> : null}
       {business.customerName ? <p className="mt-2 text-sm">Won. History stays on this prospect. {t("customer")}: {business.customerName}</p> : null}
-      <h2 className="mt-6 text-lg font-semibold">Change log</h2>
-      <ul className="mt-2 space-y-1 text-sm">
-        {source === "live" ? null : <li>Opened as a prospect on the sample book.</li>}
-        {serverLog.map((line) => <li key={`${line.at}-${line.detail}`}>{line.at}: {line.detail}</li>)}
-        {business.visits.map((visit) => (
-          <li key={`log_${visit.id}`}>{visit.at}: outcome {visit.outcome.replaceAll("_", " ")} moved the stage to {stage}.</li>
-        ))}
-        {business.leadAt ? <li>{business.leadAt}: marked as a lead. Visits kept.</li> : null}
-        {business.customerName ? <li>Marked won. {t("customer")} record name stays {business.customerName}.</li> : null}
-      </ul>
       <h2 className="mt-6 text-lg font-semibold">Visit timeline</h2>
       <ol className="mt-2 space-y-2 border-l border-border pl-3 text-sm">
         {business.visits.map((visit) => (
-          <li key={visit.id}>
-            <p className="font-medium">{visit.outcome.replaceAll("_", " ")}</p>
-            <p className="text-muted-foreground">{visit.at} · {visit.spokeWith} {visit.role}</p>
-            {visit.notes ? <p>{visit.notes}</p> : null}
-          </li>
+          <VisitLine key={visit.id} businessId={business.id} visit={visit} />
         ))}
-        {business.leadAt ? <li>Lead opened {business.leadAt}</li> : null}
+        {business.leadAt ? <li>Lead opened {formatEt(business.leadAt)}</li> : null}
         {business.customerName ? <li>Converted to {t("customer", "singular", "lower")} without dropping the visit history.</li> : null}
       </ol>
+      <AuditHistory
+        rows={serverLog}
+        extra={source === "live" ? [] : business.visits.map((visit) => ({ at: visit.at, text: `Visit logged, ${(visit.outcomes?.length ? visit.outcomes : [visit.outcome]).map((item) => item.replaceAll("_", " ")).join(", ")}` }))}
+      />
     </div>
   );
 }
@@ -463,5 +464,107 @@ export function ChannelScreen() {
         Export visits CSV
       </Button>
     </div>
+  );
+}
+
+function PlatformField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { session } = useSession();
+  const [options, setOptions] = useState(BUILTIN_PLATFORMS);
+  const [adding, setAdding] = useState(false);
+  const [custom, setCustom] = useState("");
+  useEffect(() => {
+    if (!session) return;
+    loadPlatforms(getSupabase()).then(setOptions).catch(() => setOptions(BUILTIN_PLATFORMS));
+  }, [session]);
+  const selected = options.includes(value) || value === "" ? value : value;
+  return (
+    <div className="grid gap-1">
+      <Label htmlFor="platform">Platform</Label>
+      <select
+        id="platform"
+        className="h-11 rounded-lg px-2"
+        value={adding ? "__add" : selected}
+        onChange={(event) => {
+          if (event.target.value === "__add") {
+            setAdding(true);
+            return;
+          }
+          setAdding(false);
+          onChange(event.target.value);
+        }}
+      >
+        <option value="">Choose a platform</option>
+        {(options.includes(value) || !value ? options : [value, ...options]).map((name) => <option key={name} value={name}>{name}</option>)}
+        <option value="__add">Add another…</option>
+      </select>
+      {adding ? (
+        <div className="flex gap-2">
+          <Input value={custom} onChange={(event) => setCustom(event.target.value)} aria-label="New platform" className="h-11" />
+          <Button type="button" className="h-11" onClick={() => {
+            const name = custom.trim();
+            if (!name) return;
+            setOptions((current) => current.includes(name) ? current : [...current, name]);
+            onChange(name);
+            setAdding(false);
+            if (session) {
+              loadMembership(getSupabase()).then((member) => {
+                if (member) return addPlatform(getSupabase(), member.tenantId, name);
+                return undefined;
+              }).catch(() => undefined);
+            }
+          }}>Save</Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function VisitLine({ businessId, visit }: { businessId: string; visit: CanvassVisit }) {
+  const { editVisit } = useCanvass();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<VisitOutcome[]>(visit.outcomes?.length ? visit.outcomes : [visit.outcome]);
+  const [spokeWith, setSpokeWith] = useState(visit.spokeWith);
+  const [role, setRole] = useState(visit.role);
+  const [notes, setNotes] = useState(visit.notes);
+  const [followUp, setFollowUp] = useState(visit.followUp);
+  const [when, setWhen] = useState(visit.at.slice(0, 16));
+  const names = (visit.outcomes?.length ? visit.outcomes : [visit.outcome]).map((item) => item.replaceAll("_", " ")).join(", ");
+  return (
+    <li>
+      <button type="button" className="text-left" onClick={() => setOpen((value) => !value)}>
+        <p className="font-medium">{names}</p>
+        <p className="text-muted-foreground">{formatEt(visit.at)} · {visit.spokeWith} {visit.role}</p>
+        {visit.updatedAt ? <p className="text-xs text-muted-foreground">edited {formatEt(visit.updatedAt)}</p> : null}
+        {visit.notes ? <p>{visit.notes}</p> : null}
+      </button>
+      {open ? (
+        <div className="mt-2 grid gap-2 rounded-xl bg-muted/50 p-2">
+          <div className="flex flex-wrap gap-1">
+            {VISIT_OUTCOMES.map((item) => (
+              <button key={item.id} type="button" aria-pressed={picked.includes(item.id)} onClick={() => setPicked((current) => toggleOutcome(current, item.id) as VisitOutcome[])} className={`rounded-full px-2 py-1 text-xs ${picked.includes(item.id) ? "bg-primary text-primary-foreground" : "bg-white"}`}>
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <Input value={spokeWith} onChange={(event) => setSpokeWith(event.target.value)} aria-label="Spoke with" className="h-10" />
+          <Input value={role} onChange={(event) => setRole(event.target.value)} aria-label="Role" className="h-10" />
+          <Input value={notes} onChange={(event) => setNotes(event.target.value)} aria-label="Notes" className="h-10" />
+          <Input type="date" value={followUp} onChange={(event) => setFollowUp(event.target.value)} aria-label="Follow-up date" className="h-10" />
+          <Input type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} aria-label="Visit date and time" className="h-10" />
+          <Button type="button" className="h-10" onClick={() => {
+            editVisit(businessId, visit.id, {
+              outcome: primaryOutcome(picked) as VisitOutcome,
+              outcomes: picked,
+              spokeWith,
+              role,
+              notes,
+              followUp,
+              at: when ? new Date(when).toISOString() : visit.at,
+            });
+            setOpen(false);
+          }}>Save visit</Button>
+        </div>
+      ) : null}
+    </li>
   );
 }
