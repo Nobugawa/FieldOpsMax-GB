@@ -1,0 +1,1 @@
+self.__SSG_MANIFEST=new Set(["\u002Fcustomers\u002F[id]","\u002Festimates\u002F[id]","\u002Finvoices\u002F[id]","\u002Fjobs\u002F[id]","\u002Fproperties\u002F[id]","\u002Fshare\u002Festimate\u002F[token]","\u002Fshare\u002Finvoice\u002F[token]"]);self.__SSG_MANIFEST_CB&&self.__SSG_MANIFEST_CB()
