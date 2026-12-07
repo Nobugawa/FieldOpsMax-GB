@@ -16,6 +16,7 @@ import { useTerms } from "@/lib/terminology-context";
 import { brandOf, byId, customerName, invoiceMath, reminderRows } from "@/lib/data/selectors";
 import { formatMoney, formatPercent } from "@/lib/money";
 import { absoluteAppUrl } from "@/lib/public-url";
+import { PayLink } from "@/components/invoices/pay-link";
 import { formatOfficeDate } from "@/lib/format";
 
 export function InvoiceList() {
@@ -163,6 +164,15 @@ export function InvoiceDesk({ id }: { id: string }) {
           <div className="rounded-2xl border border-border bg-card p-4">
             <h2 className="font-medium">Collect</h2>
             <p className="mt-1 font-serif text-3xl">{formatMoney(math.balanceCents)}</p>
+            <PayLink
+              localId={invoice.id}
+              number={docNumber(invoice.number, brand.code, "invoice")}
+              brandCode={brand.code}
+              balanceCents={math.balanceCents}
+              dueOn={invoice.dueOn}
+              customerName={customer?.displayName ?? ""}
+              lines={math.lines.map((line) => ({ name: line.name, qty: line.qty, unitPriceCents: line.unitPriceCents }))}
+            />
             {math.balanceCents > 0 ? (
               <>
                 <Link href={`/pay/${invoice.payToken}`} className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary text-sm font-medium text-primary-foreground">

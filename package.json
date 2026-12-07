@@ -1,13 +1,13 @@
 {
   "name": "field-ops-max",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/money.test.ts src/lib/public-url.test.ts src/lib/canvass-repo.test.ts src/lib/canvass/visit-outcomes.test.ts src/lib/audit-summary.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/money.test.ts src/lib/public-url.test.ts src/lib/canvass-repo.test.ts src/lib/canvass/visit-outcomes.test.ts src/lib/audit-summary.test.ts src/lib/customer-match.test.ts src/lib/payments.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -8,9 +8,11 @@ import { EmptyState, ErrorState } from "@/components/states";
 import { useFieldOps } from "@/lib/data/store";
 import { useTerms } from "@/lib/terminology-context";
 import { brandOf } from "@/lib/data/selectors";
-import { formatPhone, telHref } from "@/lib/format";
+import { formatOfficeDate, formatPhone, telHref } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase/client";
 import { CustomerEditor } from "@/components/customers/customer-editor";
+import { Button } from "@/components/ui/button";
+import { NewCustomerForm } from "@/components/customers/new-customer";
 import { loadCustomerDetail, loadCustomerDirectory, type CustomerDetail, type CustomerRow } from "@/lib/customers-repo";
 
 const TYPES = ["all", "residential", "commercial"] as const;
@@ -34,6 +36,8 @@ export function LiveCustomerList() {
   const [status, setStatus] = useState("all");
   const [brand, setBrand] = useState<string>(brandCode);
   const [review, setReview] = useState("all");
+  const [follow, setFollow] = useState("all");
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     setBrand(brandCode);
@@ -65,6 +69,9 @@ export function LiveCustomerList() {
     if (status !== "all" && row.status !== status) return false;
     if (review === "yes" && !row.needsReview) return false;
     if (review === "no" && row.needsReview) return false;
+    if (follow === "due" && (!row.nextFollowUp || row.nextFollowUp > todayEt())) return false;
+    if (follow === "scheduled" && !row.nextFollowUp) return false;
+    if (follow === "none" && row.nextFollowUp) return false;
     if (!needle) return true;
     const hay = `${row.displayName} ${row.companyName} ${row.email} ${row.phone} ${row.mobile} ${row.city}`.toLowerCase();
     return hay.includes(needle);
@@ -76,7 +83,9 @@ export function LiveCustomerList() {
         eyebrow={brand.toUpperCase()}
         title={t("customer", "plural")}
         description={ready ? `${shown.length} on this brand. Jobs and invoices stay on the sample book.` : "Opening your customer list."}
+        actions={<Button className="h-11" onClick={() => setCreating((value) => !value)}>{creating ? "Close" : "New customer"}</Button>}
       />
+      {creating ? <NewCustomerForm brandCode={brand} onClose={() => setCreating(false)} /> : null}
       {notice ? <p className="mb-3 text-sm">{notice}</p> : null}
       {error ? <ErrorState title="Customer list" body={error} /> : null}
       <div className="grid gap-2 sm:grid-cols-2">
@@ -85,6 +94,7 @@ export function LiveCustomerList() {
         <Filter label="Status" value={status} onChange={setStatus} options={STATUSES.map((item) => ({ id: item, label: item === "all" ? "All statuses" : labelize(item) }))} />
         <Filter label="Brand" value={brand} onChange={setBrand} options={[{ id: "gpps", label: "GPPS" }, { id: "gpfm", label: "GPFM" }]} />
         <Filter label="Needs review" value={review} onChange={setReview} options={[{ id: "all", label: "All" }, { id: "yes", label: "Needs review" }, { id: "no", label: "Reviewed" }]} />
+        <Filter label="Follow-up" value={follow} onChange={setFollow} options={[{ id: "all", label: "All" }, { id: "due", label: "Due" }, { id: "scheduled", label: "Scheduled" }, { id: "none", label: "None" }]} />
       </div>
       <ul className="mt-4 space-y-2">
         {ready && shown.length === 0 ? (
@@ -97,6 +107,7 @@ export function LiveCustomerList() {
                 <span className="block text-sm text-muted-foreground">
                   {labelize(row.accountType)} · {formatPhone(row.mobile || row.phone)}
                   {row.needsReview ? " · Needs review" : ""}
+                  {row.nextFollowUp ? ` · Follow-up ${formatOfficeDate(row.nextFollowUp)}` : ""}
                 </span>
               </span>
               <span className="text-sm text-muted-foreground">{row.city}</span>
@@ -106,6 +117,10 @@ export function LiveCustomerList() {
       </ul>
     </div>
   );
+}
+
+function todayEt(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
 function Filter({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: { id: string; label: string }[] }) {
@@ -151,6 +166,8 @@ export function LiveCustomerDetail({ id }: { id: string }) {
         <Fact label="Subtype" value={labelize(row.accountSubtype)} />
         <Fact label="Status" value={labelize(row.status)} />
         <Fact label="Brands" value={row.brands.join(", ") || "—"} />
+        <Fact label="Website" value={row.website || "—"} />
+        <Fact label="Next follow-up" value={row.nextFollowUp ? formatOfficeDate(row.nextFollowUp) : "—"} />
       </dl>
       {row.notes ? <p className="mt-4 text-sm">{row.notes}</p> : null}
       <section className="mt-6">

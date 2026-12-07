@@ -267,6 +267,8 @@ export function CustomerDetail({ id }: { id: string }) {
           notes: customer.notes,
           city: "",
           brands: profile.brands,
+          website: "",
+          nextFollowUp: "",
           locations: properties.map((property) => ({
             id: property.id,
             label: property.label,

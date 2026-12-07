@@ -27,6 +27,8 @@ type Draft = {
   preferred: string;
   tags: string;
   notes: string;
+  website: string;
+  nextFollowUp: string;
   billTo: string;
   needsReview: boolean;
 };
@@ -81,7 +83,7 @@ export function CustomerEditor({ customer, live }: { customer: CustomerDetail; l
     }
     const client = getSupabase();
     const member = await loadMembership(client);
-    const saved = await client.from("customers").update({
+    const payload = {
       display_name: draft.displayName,
       first_name: draft.firstName || null,
       last_name: draft.lastName || null,
@@ -96,9 +98,16 @@ export function CustomerEditor({ customer, live }: { customer: CustomerDetail; l
       preferred_contact: draft.preferred || null,
       tags: draft.tags.split(",").map((item) => item.trim()).filter(Boolean),
       notes: draft.notes || null,
+      website: draft.website || null,
+      next_follow_up_on: draft.nextFollowUp || null,
       bill_to_customer_id: draft.billTo || null,
       needs_review: draft.needsReview,
-    }).eq("id", customer.id);
+    };
+    let saved = await client.from("customers").update(payload).eq("id", customer.id);
+    if (saved.error && /website|next_follow_up/i.test(saved.error.message)) {
+      const { website: site, next_follow_up_on: follow, ...rest } = payload;
+      saved = await client.from("customers").update({ ...rest, custom_fields: { website: site ?? "", next_follow_up_on: follow ?? "" } }).eq("id", customer.id);
+    }
     if (saved.error) {
       setError(saved.error.message);
       return;
@@ -169,6 +178,10 @@ export function CustomerEditor({ customer, live }: { customer: CustomerDetail; l
           <Input id="ed-tags" value={draft.tags} onChange={(event) => patch({ tags: event.target.value })} className="h-11" placeholder="comma separated" />
           <Label htmlFor="ed-notes">Notes</Label>
           <Textarea id="ed-notes" value={draft.notes} onChange={(event) => patch({ notes: event.target.value })} />
+          <Label htmlFor="ed-web">Website</Label>
+          <Input id="ed-web" value={draft.website} onChange={(event) => patch({ website: event.target.value })} className="h-11" />
+          <Label htmlFor="ed-follow">Next follow-up</Label>
+          <Input id="ed-follow" type="date" value={draft.nextFollowUp} onChange={(event) => patch({ nextFollowUp: event.target.value })} className="h-11" />
           <Label htmlFor="ed-bill">Bill to</Label>
           <Input id="ed-bill" value={draft.billTo} onChange={(event) => patch({ billTo: event.target.value })} className="h-11" list="bill-to-names" placeholder="Search a customer" />
           <datalist id="bill-to-names">
@@ -205,6 +218,8 @@ function fromCustomer(customer: CustomerDetail): Draft {
     preferred: "call",
     tags: "",
     notes: customer.notes,
+    website: customer.website,
+    nextFollowUp: customer.nextFollowUp,
     billTo: "",
     needsReview: customer.needsReview,
   };

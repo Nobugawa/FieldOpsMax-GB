@@ -17,6 +17,8 @@ export type CustomerRow = {
   notes: string;
   city: string;
   brands: string[];
+  website: string;
+  nextFollowUp: string;
 };
 
 export type CustomerLocation = {
@@ -81,13 +83,34 @@ async function selectAll(client: SupabaseClient, table: string, columns: string)
   return pageRows(client, table, columns, true);
 }
 
+const CUSTOMER_COLUMNS = "id, display_name, company_name, email, mobile, phone, account_type, account_subtype, status, needs_review, review_reasons, notes, custom_fields, deleted_at";
+
+function extraFields(row: Row): { website: string; nextFollowUp: string } {
+  const fields = row.custom_fields && typeof row.custom_fields === "object" ? row.custom_fields as Row : {};
+  return {
+    website: text(row, "website") || text(fields, "website"),
+    nextFollowUp: text(row, "next_follow_up_on") || text(fields, "next_follow_up_on").slice(0, 10),
+  };
+}
+
+async function selectCustomers(client: SupabaseClient): Promise<Row[]> {
+  try {
+    return await selectAll(client, "customers", `${CUSTOMER_COLUMNS}, website, next_follow_up_on`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/website|next_follow_up/i.test(message)) throw error;
+    logDiagnostic("Apply docs/migrations/v110_customer_fields.sql", message);
+    return selectAll(client, "customers", CUSTOMER_COLUMNS);
+  }
+}
+
 export async function loadCustomerDirectory(client: SupabaseClient, brandCode: string): Promise<{ rows: CustomerRow[]; notice: string }> {
   const membership = await loadMembership(client);
   if (!membership) return { rows: [], notice: "Signed in, but this email is not on the staff list yet." };
   const [brands, links, customers, places] = await Promise.all([
     selectAll(client, "brands", "id, code, display_name, deleted_at"),
     pageRows(client, "customer_brands", "customer_id, brand_id, is_home", false),
-    selectAll(client, "customers", "id, display_name, company_name, email, mobile, phone, account_type, account_subtype, status, needs_review, review_reasons, notes, deleted_at"),
+    selectCustomers(client),
     selectAll(client, "customer_locations", "id, customer_id, city, is_primary, deleted_at"),
   ]);
   void membership;
@@ -130,18 +153,28 @@ export async function loadCustomerDirectory(client: SupabaseClient, brandCode: s
       notes: text(row, "notes"),
       city: cityFor.get(text(row, "id")) ?? "",
       brands: brandsFor.get(text(row, "id")) ?? [],
+      ...extraFields(row),
     }));
   return { rows, notice: "" };
 }
 
 export async function loadCustomerDetail(client: SupabaseClient, id: string): Promise<CustomerDetail | null> {
-  const { data, error } = await client.from("customers").select("id, display_name, company_name, email, mobile, phone, account_type, account_subtype, status, needs_review, review_reasons, notes").eq("id", id).is("deleted_at", null).maybeSingle();
+  const columns = "id, display_name, company_name, email, mobile, phone, account_type, account_subtype, status, needs_review, review_reasons, notes, custom_fields, website, next_follow_up_on";
+  const first = await client.from("customers").select(columns).eq("id", id).is("deleted_at", null).maybeSingle();
+  let record = first.data as unknown as Row | null;
+  let error = first.error;
+  if (error && /website|next_follow_up/i.test(error.message)) {
+    logDiagnostic("Apply docs/migrations/v110_customer_fields.sql", error.message);
+    const fallback = await client.from("customers").select("id, display_name, company_name, email, mobile, phone, account_type, account_subtype, status, needs_review, review_reasons, notes, custom_fields").eq("id", id).is("deleted_at", null).maybeSingle();
+    record = fallback.data as unknown as Row | null;
+    error = fallback.error;
+  }
   if (error) {
     logDiagnostic("customers select failed", error.message);
     throw new Error(error.message);
   }
-  if (!data) return null;
-  const row = data as unknown as Row;
+  if (!record) return null;
+  const row = record;
   const [places, people, links, brands] = await Promise.all([
     client.from("customer_locations").select("id, label, line1, line2, city, state, postal_code, is_primary, is_billing, access_notes").eq("customer_id", id).is("deleted_at", null),
     client.from("customer_contacts").select("id, first_name, last_name, relationship, email, mobile, phone, is_primary").eq("customer_id", id).is("deleted_at", null),
@@ -167,6 +200,7 @@ export async function loadCustomerDetail(client: SupabaseClient, id: string): Pr
     notes: text(row, "notes"),
     city: "",
     brands: ((links.data ?? []) as unknown as Row[]).map((item) => brandCode.get(text(item, "brand_id")) || "").filter(Boolean),
+    ...extraFields(row),
     locations: ((places.data ?? []) as unknown as Row[]).map((item) => ({
       id: text(item, "id"),
       label: text(item, "label"),
@@ -189,6 +223,123 @@ export async function loadCustomerDetail(client: SupabaseClient, id: string): Pr
       isPrimary: item.is_primary === true,
     })),
   };
+}
+
+export async function loadDuplicateIndex(client: SupabaseClient): Promise<{ people: { id: string; name: string; phones: string[] }[]; places: { customerId: string; line1: string }[] }> {
+  const [people, places] = await Promise.all([
+    selectAll(client, "customers", "id, display_name, phone, mobile"),
+    selectAll(client, "customer_locations", "customer_id, line1"),
+  ]);
+  return {
+    people: people.map((row) => ({ id: text(row, "id"), name: text(row, "display_name"), phones: [text(row, "phone"), text(row, "mobile")].filter(Boolean) })),
+    places: places.map((row) => ({ customerId: text(row, "customer_id"), line1: text(row, "line1") })),
+  };
+}
+
+export type NewCustomerInput = {
+  displayName: string;
+  company: string;
+  accountType: string;
+  status: string;
+  brandCodes: string[];
+  line1: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  contactName: string;
+  contactRole: string;
+  contactPhone: string;
+  contactEmail: string;
+  notes: string;
+  website: string;
+  nextFollowUp: string;
+  customFields: Record<string, string>;
+};
+
+export async function createCustomer(client: SupabaseClient, input: NewCustomerInput): Promise<{ id: string; notice: string }> {
+  const member = await loadMembership(client);
+  if (!member) throw new Error("This email is not on the staff list.");
+  const id = crypto.randomUUID();
+  const custom = { ...input.customFields };
+  const row: Row = {
+    id,
+    tenant_id: member.tenantId,
+    display_name: input.displayName.trim(),
+    company_name: input.company.trim() || null,
+    account_type: input.accountType,
+    status: input.status,
+    phone: input.contactPhone || null,
+    email: input.contactEmail || null,
+    notes: input.notes.trim() || null,
+    website: input.website.trim() || null,
+    next_follow_up_on: input.nextFollowUp || null,
+    source: "manual",
+    custom_fields: custom,
+    tags: [],
+    needs_review: false,
+    review_reasons: [],
+    legacy_stats: {},
+  };
+  let inserted = await client.from("customers").insert(row).select("id").single();
+  let notice = "";
+  if (inserted.error && /website|next_follow_up/i.test(inserted.error.message)) {
+    logDiagnostic("Apply docs/migrations/v110_customer_fields.sql", inserted.error.message);
+    const { website: site, next_follow_up_on: follow, ...rest } = row;
+    rest.custom_fields = { ...custom, website: site ?? "", next_follow_up_on: follow ?? "" };
+    inserted = await client.from("customers").insert(rest).select("id").single();
+    notice = "Saved. Website and follow-up stay in custom fields until docs/migrations/v110_customer_fields.sql is applied.";
+  }
+  if (inserted.error) throw new Error(inserted.error.message);
+  const brands = await client.from("brands").select("id, code").is("deleted_at", null);
+  if (brands.error) throw new Error(brands.error.message);
+  const wanted = new Set(input.brandCodes.map((code) => code.toLowerCase()));
+  const home = input.brandCodes[0]?.toLowerCase();
+  for (const brand of brands.data ?? []) {
+    const code = String(brand.code).toLowerCase();
+    if (!wanted.has(code)) continue;
+    const link = await client.from("customer_brands").insert({
+      tenant_id: member.tenantId,
+      customer_id: id,
+      brand_id: brand.id,
+      is_home: code === home,
+      source: "manual",
+    });
+    if (link.error) throw new Error(link.error.message);
+  }
+  if (input.line1.trim()) {
+    const place = await client.from("customer_locations").insert({
+      id: crypto.randomUUID(),
+      tenant_id: member.tenantId,
+      customer_id: id,
+      label: "Primary",
+      line1: input.line1.trim(),
+      city: input.city.trim() || null,
+      state: input.state.trim() || "NJ",
+      postal_code: input.postalCode.trim() || null,
+      country: "US",
+      is_primary: true,
+      is_billing: true,
+      source: "manual",
+    });
+    if (place.error) throw new Error(place.error.message);
+  }
+  if (input.contactName.trim()) {
+    const [first, ...restName] = input.contactName.trim().split(" ");
+    const person = await client.from("customer_contacts").insert({
+      id: crypto.randomUUID(),
+      tenant_id: member.tenantId,
+      customer_id: id,
+      first_name: first,
+      last_name: restName.join(" ") || null,
+      relationship: input.contactRole.trim() || null,
+      phone: input.contactPhone || null,
+      email: input.contactEmail || null,
+      is_primary: true,
+      source: "manual",
+    });
+    if (person.error) throw new Error(person.error.message);
+  }
+  return { id, notice };
 }
 
 export async function loadBrandLogos(client: SupabaseClient): Promise<Record<string, string>> {
