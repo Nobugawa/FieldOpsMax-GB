@@ -9,6 +9,7 @@ import type {
   JobStatus,
   NewCustomerInput,
   RecordPaymentInput,
+  UpdatePaymentInput,
   ReminderRule,
   RescheduleInput,
   VisitStatus,
@@ -572,43 +573,108 @@ export function convertEstimateToInvoice(
   return { db: next, invoiceId };
 }
 
+function paidToward(db: Database, invoiceId: string): number {
+  return db.payments
+    .filter((item) => item.invoiceId === invoiceId && item.status === "succeeded" && !item.voidedAt)
+    .reduce((sum, item) => sum + item.amountCents, 0);
+}
+
+function refreshInvoicePaid(db: Database, invoiceId: string) {
+  const invoice = db.invoices.find((item) => item.id === invoiceId);
+  if (!invoice || invoice.status === "void") return;
+  const lines = db.invoiceLines.filter((item) => item.invoiceId === invoice.id);
+  const total = priceLines(lines, invoice.taxRate).totalCents;
+  const paid = paidToward(db, invoice.id);
+  invoice.status = paid <= 0 ? "open" : paid >= total ? "paid" : "partial";
+}
+
 export function recordPayment(db: Database, input: RecordPaymentInput): Database {
   const next = clone(db);
   const invoice = next.invoices.find((item) => item.id === input.invoiceId);
   if (!invoice || invoice.status === "void") throw new Error("Invoice was not found.");
   if (input.amountCents <= 0) throw new Error("Enter a payment amount greater than zero.");
+  if (input.method === "check" && !input.checkNumber?.trim()) throw new Error("Enter the check number.");
   const status = input.status ?? "succeeded";
   next.payments.push({
-    id: nid("pmt"),
+    id: input.id ?? nid("pmt"),
     invoiceId: invoice.id,
     amountCents: input.amountCents,
     method: input.method,
     status,
-    paidOn: DEMO_TODAY,
+    paidOn: input.paidOn || DEMO_TODAY,
     note: input.note,
-    stripeCheckoutSessionId: input.method === "card" ? "mock_cs_session" : null,
+    checkNumber: input.checkNumber?.trim() || undefined,
+    stripeCheckoutSessionId: input.method === "card" ? "stripe_checkout" : null,
   });
   if (status === "succeeded") {
-    const lines = next.invoiceLines.filter((item) => item.invoiceId === invoice.id);
-    const total = priceLines(lines, invoice.taxRate).totalCents;
-    const paid = next.payments
-      .filter((item) => item.invoiceId === invoice.id && item.status === "succeeded")
-      .reduce((sum, item) => sum + item.amountCents, 0);
-    invoice.status = paid >= total ? "paid" : "partial";
+    refreshInvoicePaid(next, invoice.id);
+    const detail = input.method === "check" ? `Check #${input.checkNumber?.trim()}` : input.note || input.method;
     pushEvent(
       next,
       invoice.jobId,
       "payment",
       invoice.status === "paid" ? "Invoice paid" : "Payment recorded",
-      input.note || input.method,
+      detail,
       { refType: "invoice", refId: invoice.id },
     );
-  } else {
-    pushEvent(next, invoice.jobId, "payment", "Card payment declined", "Mock decline. No balance changed.", {
+  }
+  return next;
+}
+
+export function updatePayment(db: Database, input: UpdatePaymentInput): Database {
+  const next = clone(db);
+  const payment = next.payments.find((item) => item.id === input.paymentId);
+  if (!payment || payment.voidedAt) throw new Error("That payment is not open.");
+  if (payment.stripeCheckoutSessionId) throw new Error("Card payments from Stripe stay as recorded. Refunds come later.");
+  if (input.amountCents <= 0) throw new Error("Enter a payment amount greater than zero.");
+  if (input.method === "check" && !input.checkNumber.trim()) throw new Error("Enter the check number.");
+  const invoice = next.invoices.find((item) => item.id === payment.invoiceId);
+  payment.amountCents = input.amountCents;
+  payment.method = input.method;
+  payment.note = input.note;
+  payment.checkNumber = input.method === "check" ? input.checkNumber.trim() : undefined;
+  payment.paidOn = input.paidOn;
+  payment.editedAt = stamp();
+  refreshInvoicePaid(next, payment.invoiceId);
+  if (invoice) {
+    pushEvent(next, invoice.jobId, "payment", "Payment edited", payment.method === "check" ? `Check #${payment.checkNumber}` : payment.note || payment.method, {
       refType: "invoice",
       refId: invoice.id,
     });
   }
+  return next;
+}
+
+export function voidPayment(db: Database, paymentId: string): Database {
+  const next = clone(db);
+  const payment = next.payments.find((item) => item.id === paymentId);
+  if (!payment || payment.voidedAt) throw new Error("That payment is not open.");
+  if (payment.stripeCheckoutSessionId) throw new Error("Card payments from Stripe stay as recorded. Refunds come later.");
+  payment.voidedAt = stamp();
+  refreshInvoicePaid(next, payment.invoiceId);
+  const invoice = next.invoices.find((item) => item.id === payment.invoiceId);
+  if (invoice) {
+    pushEvent(next, invoice.jobId, "payment", "Payment voided", payment.checkNumber ? `Check #${payment.checkNumber}` : payment.method, {
+      refType: "invoice",
+      refId: invoice.id,
+    });
+  }
+  return next;
+}
+
+export function setPaymentRemote(db: Database, paymentId: string, remoteId: string): Database {
+  const next = clone(db);
+  const payment = next.payments.find((item) => item.id === paymentId);
+  if (payment) payment.remoteId = remoteId;
+  return next;
+}
+
+export function updateJobNotes(db: Database, jobId: string, notes: string): Database {
+  const next = clone(db);
+  const job = next.jobs.find((item) => item.id === jobId);
+  if (!job) throw new Error("That job is not in the book.");
+  job.internalNotes = notes;
+  pushEvent(next, job.id, "note", "Office notes updated", notes.trim() || "Notes cleared");
   return next;
 }
 

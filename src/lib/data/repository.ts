@@ -4,6 +4,7 @@ import type {
   PaymentMethod,
   Photo,
   RecordPaymentInput,
+  UpdatePaymentInput,
   RescheduleInput,
   VisitStatus,
 } from "@/lib/data/types";
@@ -68,6 +69,10 @@ export interface FieldOpsRepository {
     estimateId: string,
   ): Promise<{ db: Database; invoiceId: string }>;
   recordPayment(db: Database, input: RecordPaymentInput): Promise<Database>;
+  updatePayment(db: Database, input: UpdatePaymentInput): Promise<Database>;
+  voidPayment(db: Database, paymentId: string): Promise<Database>;
+  updateJobNotes(db: Database, jobId: string, notes: string): Promise<Database>;
+  setPaymentRemote(db: Database, paymentId: string, remoteId: string): Promise<Database>;
   setReminder(db: Database, reminderId: string, enabled: boolean): Promise<Database>;
 }
 

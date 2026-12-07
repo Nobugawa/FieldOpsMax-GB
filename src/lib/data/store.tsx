@@ -16,6 +16,7 @@ import type {
   NewCustomerInput,
   Photo,
   RecordPaymentInput,
+  UpdatePaymentInput,
   RescheduleInput,
   VisitStatus,
 } from "@/lib/data/types";
@@ -67,6 +68,10 @@ type FieldOpsValue = {
     dismissAiProposal: (proposalId: string) => Promise<void>;
     convertEstimateToInvoice: (estimateId: string) => Promise<string>;
     recordPayment: (input: RecordPaymentInput) => Promise<void>;
+    updatePayment: (input: UpdatePaymentInput) => Promise<void>;
+    voidPayment: (paymentId: string) => Promise<void>;
+    updateJobNotes: (jobId: string, notes: string) => Promise<void>;
+    setPaymentRemote: (paymentId: string, remoteId: string) => Promise<void>;
     setReminder: (reminderId: string, enabled: boolean) => Promise<void>;
   };
 };
@@ -168,6 +173,10 @@ export function FieldOpsProvider({ children }: { children: ReactNode }) {
         return result.invoiceId;
       },
       recordPayment: (input) => run((current) => repo.recordPayment(current, input), (next) => next).then(() => undefined),
+      updatePayment: (input) => run((current) => repo.updatePayment(current, input), (next) => next).then(() => undefined),
+      voidPayment: (paymentId) => run((current) => repo.voidPayment(current, paymentId), (next) => next).then(() => undefined),
+      updateJobNotes: (jobId, notes) => run((current) => repo.updateJobNotes(current, jobId, notes), (next) => next).then(() => undefined),
+      setPaymentRemote: (paymentId, remoteId) => run((current) => repo.setPaymentRemote(current, paymentId, remoteId), (next) => next).then(() => undefined),
       setReminder: (reminderId, enabled) =>
         run((current) => repo.setReminder(current, reminderId, enabled), (next) => next).then(() => undefined),
     }),

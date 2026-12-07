@@ -5,12 +5,14 @@ import { SQUARE_STATUS, interpretCheckoutStatus, type ProcessorStatus } from "@/
 
 export type { ProcessorStatus };
 export type PayLink = { url: string; testMode: boolean };
+export type EmbeddedSession = { clientSecret: string; testMode: boolean };
 
 export interface PaymentProcessor {
   id: "stripe" | "square";
   label: string;
   status(client: SupabaseClient): Promise<ProcessorStatus>;
   createPayLink(client: SupabaseClient, invoiceId: string): Promise<PayLink>;
+  createEmbeddedSession(client: SupabaseClient, invoiceId: string): Promise<EmbeddedSession>;
 }
 
 const stripeProcessor: PaymentProcessor = {
@@ -34,6 +36,16 @@ const stripeProcessor: PaymentProcessor = {
     if (typeof data.url !== "string" || !data.url) throw new Error(typeof data.message === "string" ? data.message : "Stripe did not return a pay link.");
     return { url: data.url, testMode: data.testMode === true };
   },
+  async createEmbeddedSession(client, invoiceId) {
+    const returnPath = typeof window === "undefined" ? "/" : window.location.pathname;
+    const result = await client.functions.invoke("stripe-checkout", { body: { action: "embedded", invoiceId, returnPath } });
+    const data = result.data && typeof result.data === "object" ? result.data as Record<string, unknown> : {};
+    if (result.error || typeof data.clientSecret !== "string" || !data.clientSecret) {
+      if (result.error) logDiagnostic("Stripe embedded checkout is not available", result.error.message);
+      throw new Error(typeof data.message === "string" ? data.message : "In-app card form not set up");
+    }
+    return { clientSecret: data.clientSecret, testMode: data.testMode === true };
+  },
 };
 
 const squareProcessor: PaymentProcessor = {
@@ -43,6 +55,9 @@ const squareProcessor: PaymentProcessor = {
     return SQUARE_STATUS;
   },
   async createPayLink() {
+    throw new Error("Square is not connected.");
+  },
+  async createEmbeddedSession() {
     throw new Error("Square is not connected.");
   },
 };
@@ -101,4 +116,46 @@ export async function mirrorInvoice(client: SupabaseClient, input: MirrorInvoice
     return { unavailable: "Payments not set up" };
   }
   return { id: String(inserted.data.id), status: String(inserted.data.status) };
+}
+
+export async function saveManualPayment(
+  client: SupabaseClient,
+  invoice: MirrorInvoice,
+  payment: { remoteId?: string | null; amountCents: number; method: string; checkNumber: string; note: string; paidOn: string; voidedAt?: string | null },
+): Promise<string | null> {
+  const member = await loadMembership(client);
+  if (!member) return null;
+  const mirrored = await mirrorInvoice(client, invoice);
+  if ("unavailable" in mirrored) return null;
+  const row = {
+    amount_cents: payment.amountCents,
+    method: payment.method,
+    check_number: payment.checkNumber || null,
+    note: payment.note || null,
+    paid_on: payment.paidOn || null,
+    voided_at: payment.voidedAt ?? null,
+    edited_at: payment.remoteId ? new Date().toISOString() : null,
+  };
+  if (payment.remoteId) {
+    const updated = await client.from("payments").update(row).eq("id", payment.remoteId);
+    if (updated.error) {
+      logDiagnostic("Payment edit stayed on this device", `${updated.error.message} Apply docs/migrations/v111_payments.sql if the new columns are missing.`);
+      return null;
+    }
+    return payment.remoteId;
+  }
+  const inserted = await client.from("payments").insert({
+    ...row,
+    tenant_id: member.tenantId,
+    invoice_id: mirrored.id,
+    brand_code: invoice.brandCode.toUpperCase(),
+    processor: "manual",
+    status: payment.voidedAt ? "voided" : "succeeded",
+    raw_event: {},
+  }).select("id").single();
+  if (inserted.error || !inserted.data) {
+    logDiagnostic("Manual payment stayed on this device", inserted.error?.message ?? "no row");
+    return null;
+  }
+  return String(inserted.data.id);
 }

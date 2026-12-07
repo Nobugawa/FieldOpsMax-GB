@@ -145,7 +145,7 @@ export function invoiceMath(db: Database, invoice: Invoice) {
   const lines = db.invoiceLines.filter((line) => line.invoiceId === invoice.id);
   const totals = priceInvoiceLines(lines, invoice.taxRate);
   const paidCents = db.payments
-    .filter((payment) => payment.invoiceId === invoice.id && payment.status === "succeeded")
+    .filter((payment) => payment.invoiceId === invoice.id && payment.status === "succeeded" && !payment.voidedAt)
     .reduce((sum, payment) => sum + payment.amountCents, 0);
   const balanceCents = Math.max(0, totals.totalCents - paidCents);
   const overdue = balanceCents > 0 && invoice.dueOn < DEMO_TODAY && invoice.status !== "void";
@@ -154,7 +154,7 @@ export function invoiceMath(db: Database, invoice: Invoice) {
 
 export function collectedInMonth(db: Database, brandId: string, month: string): number {
   return db.payments
-    .filter((payment) => payment.status === "succeeded" && payment.paidOn.startsWith(month))
+    .filter((payment) => payment.status === "succeeded" && !payment.voidedAt && payment.paidOn.startsWith(month))
     .filter((payment) => byId(db.invoices, payment.invoiceId)?.brandId === brandId)
     .reduce((sum, payment) => sum + payment.amountCents, 0);
 }

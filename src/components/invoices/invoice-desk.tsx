@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -15,9 +15,13 @@ import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
 import { useTerms } from "@/lib/terminology-context";
 import { brandOf, byId, customerName, invoiceMath, reminderRows } from "@/lib/data/selectors";
 import { formatMoney, formatPercent } from "@/lib/money";
-import { absoluteAppUrl } from "@/lib/public-url";
 import { PayLink } from "@/components/invoices/pay-link";
-import { formatOfficeDate } from "@/lib/format";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { confirmPaymentText } from "@/lib/payment-ledger";
+import { saveManualPayment, type MirrorInvoice } from "@/lib/payments";
+import { getSupabase } from "@/lib/supabase/client";
+import { useSession } from "@/lib/supabase/auth";
+import { formatEt, formatOfficeDate } from "@/lib/format";
 
 export function InvoiceList() {
   const { db, activeBrandId } = useFieldOps();
@@ -73,6 +77,14 @@ export function InvoiceDesk({ id }: { id: string }) {
   const [showInternal, setShowInternal] = useState(false);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<"check" | "cash">("check");
+  const [checkNumber, setCheckNumber] = useState("");
+  const [paidOn, setPaidOn] = useState(todayEt());
+  const [note, setNote] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [voidId, setVoidId] = useState<string | null>(null);
+  const [voidText, setVoidText] = useState("");
+  const { session, demo } = useSession();
   if (!db) return null;
   if (!invoice) {
     return <ErrorState title={`${t("invoice")} not found`} body={`New ${t("invoice", "plural", "lower")} created in this session open from the ${t("estimate", "singular", "lower")}. Refreshing clears them.`} />;
@@ -84,19 +96,54 @@ export function InvoiceDesk({ id }: { id: string }) {
   const payments = db.payments.filter((payment) => payment.invoiceId === invoice.id);
   const reminders = reminderRows(db, invoice.id);
 
-  const record = async (kind: "check" | "cash") => {
-    const cents = Math.round(Number(amount) * 100);
+  const mirror: MirrorInvoice = {
+    externalId: invoice.id,
+    number: docNumber(invoice.number, brand.code, "invoice"),
+    brandCode: brand.code,
+    totalCents: math.balanceCents,
+    dueOn: invoice.dueOn,
+    customerName: customer?.displayName ?? "",
+    lines: math.lines.map((line) => ({ name: line.name, qty: line.qty, unitPriceCents: line.unitPriceCents })),
+  };
+  const cents = Math.round(Number(amount) * 100);
+  const amountLabel = formatMoney(Number.isFinite(cents) ? cents : 0);
+  const invoiceNumber = docNumber(invoice.number, brand.code, "invoice");
+
+  async function syncRemote(localId: string, remoteId: string | null | undefined, voidedAt?: string | null) {
+    if (!session || demo) return;
+    const payment = payments.find((item) => item.id === localId);
+    const saved = await saveManualPayment(getSupabase(), mirror, {
+      remoteId,
+      amountCents: payment?.amountCents ?? cents,
+      method: payment?.method ?? method,
+      checkNumber: payment?.checkNumber ?? checkNumber,
+      note: payment?.note ?? note,
+      paidOn: payment?.paidOn ?? paidOn,
+      voidedAt,
+    });
+    if (saved && !remoteId) await actions.setPaymentRemote(localId, saved);
+  }
+
+  const record = async () => {
+    const localId = `pmt_${crypto.randomUUID()}`;
     try {
       await actions.recordPayment({
+        id: localId,
         invoiceId: invoice.id,
         amountCents: cents,
-        method: kind,
-        note: kind === "check" ? "Office check" : "Cash on site",
+        method,
+        note,
+        checkNumber: method === "check" ? checkNumber.trim() : undefined,
+        paidOn,
       });
       toast.success("Payment recorded");
+      setConfirm("");
       setAmount("");
+      setCheckNumber("");
+      setNote("");
+      void syncRemote(localId, null);
     } catch {
-      /* surfaced */
+      setConfirm("");
     }
   };
 
@@ -146,16 +193,35 @@ export function InvoiceDesk({ id }: { id: string }) {
             <h2 className="font-serif text-xl">Payments</h2>
             {payments.length === 0 ? (
               <div className="mt-2">
-                <EmptyState title="No payments yet" body="Record a deposit, cash, or check, or open the mock card page." />
+                <EmptyState title="No payments yet" body="Record a deposit, cash, or check, or send a Stripe pay link." />
               </div>
             ) : (
               <ul className="mt-2 space-y-2">
-                {payments.map((payment) => (
-                  <li key={payment.id} className="rounded-xl bg-muted px-3 py-2 text-sm">
-                    {formatOfficeDate(payment.paidOn)} · {payment.method} · {formatMoney(payment.amountCents)} · {payment.status}
-                    {payment.note ? ` · ${payment.note}` : ""}
-                  </li>
-                ))}
+                {payments.map((payment) => {
+                  const locked = Boolean(payment.stripeCheckoutSessionId);
+                  return (
+                    <li key={payment.id} className={`rounded-xl bg-muted px-3 py-2 text-sm ${payment.voidedAt ? "line-through opacity-70" : ""}`}>
+                      <p>
+                        {formatOfficeDate(payment.paidOn)} · {payment.method}
+                        {payment.checkNumber ? ` #${payment.checkNumber}` : ""} · {formatMoney(payment.amountCents)}
+                        {payment.voidedAt ? " · voided" : ` · ${payment.status}`}
+                        {payment.note ? ` · ${payment.note}` : ""}
+                      </p>
+                      {payment.editedAt ? (
+                        <p className="no-underline">
+                          <Link className="underline" href={`/jobs/${invoice.jobId}`}>edited {formatEt(payment.editedAt)}</Link>
+                        </p>
+                      ) : null}
+                      {locked ? <p className="text-xs text-muted-foreground no-underline">Card payment from Stripe. Refunds come later.</p> : null}
+                      {!locked && !payment.voidedAt ? (
+                        <span className="mt-1 flex gap-3 no-underline">
+                          <button type="button" className="underline" onClick={() => setEditingId(payment.id)}>Edit</button>
+                          <button type="button" className="underline" onClick={() => { setVoidId(payment.id); setVoidText(""); }}>Void</button>
+                        </span>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -174,42 +240,43 @@ export function InvoiceDesk({ id }: { id: string }) {
               lines={math.lines.map((line) => ({ name: line.name, qty: line.qty, unitPriceCents: line.unitPriceCents }))}
             />
             {math.balanceCents > 0 ? (
-              <>
-                <Link href={`/pay/${invoice.payToken}`} className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary text-sm font-medium text-primary-foreground">
-                  Pay with card
-                </Link>
-                <Button
-                  variant="outline"
-                  className="mt-2 h-11 w-full"
-                  onClick={async () => {
-                    const href = absoluteAppUrl(`/pay/${invoice.payToken}`);
-                    await navigator.clipboard.writeText(href);
-                    toast.success("Payment link copied");
-                  }}
-                >
-                  Copy payment link
-                </Button>
-                <div className="mt-4 grid gap-2">
-                  <Label htmlFor="partial">Deposit or partial amount</Label>
-                  <Input id="partial" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" className="h-11" />
-                  <div className="flex gap-2" role="group" aria-label="Payment method">
-                    {(["check", "cash"] as const).map((value) => (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={method === value}
-                        onClick={() => setMethod(value)}
-                        className={`h-10 flex-1 rounded-lg border text-sm ${method === value ? "bg-primary text-primary-foreground" : ""}`}
-                      >
-                        {value}
-                      </button>
-                    ))}
-                  </div>
-                  <Button className="h-11" onClick={() => record(method)}>
-                    Record {method}
-                  </Button>
+              <div className="mt-4 grid gap-2">
+                <Label htmlFor="partial">Deposit or partial amount</Label>
+                <Input id="partial" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" className="h-11" />
+                <div className="flex gap-2" role="group" aria-label="Payment method">
+                  {(["check", "cash"] as const).map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={method === value}
+                      onClick={() => setMethod(value)}
+                      className={`h-11 flex-1 rounded-lg border text-sm ${method === value ? "bg-primary text-primary-foreground" : ""}`}
+                    >
+                      {value}
+                    </button>
+                  ))}
                 </div>
-              </>
+                {method === "check" ? (
+                  <>
+                    <Label htmlFor="check-no">Check #</Label>
+                    <Input id="check-no" value={checkNumber} onChange={(event) => setCheckNumber(event.target.value)} className="h-11" required />
+                  </>
+                ) : (
+                  <>
+                    <Label htmlFor="cash-note">Note</Label>
+                    <Input id="cash-note" value={note} onChange={(event) => setNote(event.target.value)} className="h-11" />
+                  </>
+                )}
+                <Label htmlFor="paid-on">Received</Label>
+                <Input id="paid-on" type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} className="h-11" />
+                <Button className="h-11" onClick={() => {
+                  if (!Number.isFinite(cents) || cents <= 0) return;
+                  if (method === "check" && !checkNumber.trim()) return;
+                  setConfirm(confirmPaymentText({ method, checkNumber, amountLabel, invoiceNumber }));
+                }}>
+                  Record {method}
+                </Button>
+              </div>
             ) : (
               <p className="mt-2 text-sm text-muted-foreground">This invoice is paid.</p>
             )}
@@ -244,8 +311,134 @@ export function InvoiceDesk({ id }: { id: string }) {
           {job ? <Link className="block text-sm underline" href={`/jobs/${job.id}`}>Back to the job</Link> : null}
         </aside>
       </div>
+      <Dialog open={Boolean(confirm)} onOpenChange={(open) => { if (!open) setConfirm(""); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Record this payment?</DialogTitle>
+            <DialogDescription>{confirm}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" className="h-11" onClick={() => setConfirm("")}>Cancel</Button>
+            <Button className="h-11" onClick={() => void record()}>Confirm</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <PaymentEditor
+        payment={payments.find((item) => item.id === editingId) ?? null}
+        invoiceNumber={invoiceNumber}
+        onClose={() => setEditingId(null)}
+        onSave={async (patch) => {
+          await actions.updatePayment({ paymentId: patch.id, ...patch });
+          const current = payments.find((item) => item.id === patch.id);
+          if (session && !demo) {
+            const saved = await saveManualPayment(getSupabase(), mirror, {
+              remoteId: current?.remoteId,
+              amountCents: patch.amountCents,
+              method: patch.method,
+              checkNumber: patch.checkNumber,
+              note: patch.note,
+              paidOn: patch.paidOn,
+              voidedAt: null,
+            });
+            if (saved && !current?.remoteId) await actions.setPaymentRemote(patch.id, saved);
+          }
+          setEditingId(null);
+        }}
+      />
+      <Dialog open={Boolean(voidId)} onOpenChange={(open) => { if (!open) setVoidId(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Void this payment?</DialogTitle>
+            <DialogDescription>Type void to confirm. The row stays on the list and drops out of the balance.</DialogDescription>
+          </DialogHeader>
+          <Input value={voidText} onChange={(event) => setVoidText(event.target.value)} aria-label="Type void" className="h-11" />
+          <DialogFooter>
+            <Button variant="outline" className="h-11" onClick={() => setVoidId(null)}>Cancel</Button>
+            <Button className="h-11" disabled={voidText.trim().toLowerCase() !== "void"} onClick={() => {
+              if (!voidId) return;
+              const current = payments.find((item) => item.id === voidId);
+              void actions.voidPayment(voidId).then(() => {
+                void syncRemote(voidId, current?.remoteId, new Date().toISOString());
+                setVoidId(null);
+              });
+            }}>Void</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+function PaymentEditor({
+  payment,
+  invoiceNumber,
+  onClose,
+  onSave,
+}: {
+  payment: { id: string; amountCents: number; method: "check" | "cash" | "card" | "ach"; checkNumber?: string; note: string; paidOn: string } | null;
+  invoiceNumber: string;
+  onClose: () => void;
+  onSave: (patch: { id: string; amountCents: number; method: "check" | "cash"; checkNumber: string; note: string; paidOn: string }) => Promise<void>;
+}) {
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<"check" | "cash">("check");
+  const [checkNumber, setCheckNumber] = useState("");
+  const [note, setNote] = useState("");
+  const [paidOn, setPaidOn] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => {
+    if (!payment) return;
+    setAmount((payment.amountCents / 100).toFixed(2));
+    setMethod(payment.method === "cash" ? "cash" : "check");
+    setCheckNumber(payment.checkNumber ?? "");
+    setNote(payment.note);
+    setPaidOn(payment.paidOn);
+    setConfirm(false);
+  }, [payment]);
+  const cents = Math.round(Number(amount) * 100);
+  return (
+    <Dialog open={Boolean(payment)} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{confirm ? "Save this change?" : "Edit payment"}</DialogTitle>
+          <DialogDescription>
+            {confirm ? confirmPaymentText({ method, checkNumber, amountLabel: formatMoney(cents), invoiceNumber }) : "Amount, method, check number, date, and note."}
+          </DialogDescription>
+        </DialogHeader>
+        {confirm ? null : (
+          <div className="grid gap-2">
+            <Label htmlFor="edit-amount">Amount</Label>
+            <Input id="edit-amount" value={amount} onChange={(event) => setAmount(event.target.value)} className="h-11" />
+            <div className="flex gap-2">
+              {(["check", "cash"] as const).map((value) => (
+                <button key={value} type="button" aria-pressed={method === value} onClick={() => setMethod(value)} className={`h-11 flex-1 rounded-lg border text-sm ${method === value ? "bg-primary text-primary-foreground" : ""}`}>{value}</button>
+              ))}
+            </div>
+            {method === "check" ? <Input value={checkNumber} onChange={(event) => setCheckNumber(event.target.value)} aria-label="Check number" className="h-11" /> : null}
+            <Input type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} aria-label="Received date" className="h-11" />
+            <Input value={note} onChange={(event) => setNote(event.target.value)} aria-label="Note" className="h-11" />
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" className="h-11" onClick={() => confirm ? setConfirm(false) : onClose()}>Cancel</Button>
+          <Button className="h-11" onClick={() => {
+            if (!payment) return;
+            if (!confirm) {
+              if (method === "check" && !checkNumber.trim()) return;
+              if (!Number.isFinite(cents) || cents <= 0) return;
+              setConfirm(true);
+              return;
+            }
+            void onSave({ id: payment.id, amountCents: cents, method, checkNumber, note, paidOn });
+          }}>Confirm</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function todayEt(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
 function Line({ label, value }: { label: string; value: string }) {

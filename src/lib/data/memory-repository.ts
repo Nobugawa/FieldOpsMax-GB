@@ -9,6 +9,10 @@ import {
   dismissAiProposal,
   recordPayment,
   removeLine,
+  setPaymentRemote,
+  updateJobNotes,
+  updatePayment,
+  voidPayment,
   requestAiSuggestions,
   rescheduleVisit,
   saveSignature,
@@ -122,6 +126,18 @@ export function createMemoryRepository(): FieldOpsRepository {
     },
     async recordPayment(db, input) {
       return recordPayment(db, input);
+    },
+    async updatePayment(db, input) {
+      return updatePayment(db, input);
+    },
+    async voidPayment(db, paymentId) {
+      return voidPayment(db, paymentId);
+    },
+    async updateJobNotes(db, jobId, notes) {
+      return updateJobNotes(db, jobId, notes);
+    },
+    async setPaymentRemote(db, paymentId, remoteId) {
+      return setPaymentRemote(db, paymentId, remoteId);
     },
     async setReminder(db, reminderId, enabled) {
       return setReminder(db, reminderId, enabled);

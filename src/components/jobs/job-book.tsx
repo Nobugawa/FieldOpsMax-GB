@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { JobChecklistPanel } from "@/components/checklists/job-checklist";
 import { HandwritingArea } from "@/components/ink/handwriting-area";
 import { ImageAnnotator } from "@/components/ink/image-annotator";
@@ -151,7 +152,7 @@ export function JobDetail({ id }: { id: string }) {
             {propertyStreet(db, job.propertyId)}
           </Link>
         </Info>
-        <Info label="Office notes" body={job.internalNotes} />
+        <OfficeNotes jobId={job.id} notes={job.internalNotes} />
       </div>
       <div className="mt-4">
         <HandwritingArea />
@@ -242,6 +243,18 @@ export function JobDetail({ id }: { id: string }) {
           <ImageAnnotator sourceId={photos[0]?.id ?? job.id} />
         </div>
       </section>
+    </div>
+  );
+}
+
+function OfficeNotes({ jobId, notes }: { jobId: string; notes: string }) {
+  const { actions } = useFieldOps();
+  const [value, setValue] = useState(notes);
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Office notes</p>
+      <Textarea className="mt-2" value={value} onChange={(event) => setValue(event.target.value)} aria-label="Office notes" />
+      <Button type="button" variant="outline" className="mt-2 h-11" onClick={() => void actions.updateJobNotes(jobId, value).then(() => toast.success("Notes saved"))}>Save notes</Button>
     </div>
   );
 }

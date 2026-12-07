@@ -171,7 +171,7 @@ function StopCard({ visitId, index, travel }: { visitId: string; index: number; 
           <p className="text-sm text-muted-foreground">This stop is complete.</p>
         )}
         {invoice ? (
-          <Link href={`/pay/${invoice.payToken}`} className="inline-flex h-11 items-center justify-center rounded-lg bg-primary text-sm font-medium text-primary-foreground">
+          <Link href={`/invoices/${invoice.id}`} className="inline-flex h-11 items-center justify-center rounded-lg bg-primary text-sm font-medium text-primary-foreground">
             Collect payment
           </Link>
         ) : (

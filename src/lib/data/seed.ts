@@ -382,7 +382,7 @@ const invoiceLines: InvoiceLine[] = Object.entries(invoiceOption).flatMap(([invo
 
 const payments: Payment[] = [
   pay("pay_anita", "inv_anita", 33587, "card", "2026-10-30", "Paid in full"),
-  pay("pay_lena_rental", "inv_lena_rental", 240546, "check", "2026-11-08", "Check 441"),
+  pay("pay_lena_rental", "inv_lena_rental", 240546, "check", "2026-11-08", "Office check", "441"),
   pay("pay_lena_home", "inv_lena_home", 52246, "card", "2026-11-18", "Paid in full"),
   pay("pay_naomi", "inv_naomi", 25000, "card", "2026-11-28", "Deposit"),
   pay("pay_g012", "inv_g012", 73998, "ach", "2026-11-04", "Association ACH"),
@@ -396,6 +396,7 @@ function pay(
   method: Payment["method"],
   paidOn: string,
   note: string,
+  checkNumber?: string,
 ): Payment {
   return {
     id,
@@ -405,6 +406,7 @@ function pay(
     status: "succeeded",
     paidOn,
     note,
+    checkNumber,
     stripeCheckoutSessionId: method === "card" ? "mock_cs_seed" : null,
   };
 }

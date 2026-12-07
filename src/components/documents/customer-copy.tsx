@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 import { BrandMark } from "@/components/brand-mark";
 import { ErrorState, LoadingOffice } from "@/components/states";
 import { useFieldOps } from "@/lib/data/store";
@@ -135,9 +134,7 @@ export function CustomerInvoice({ token }: { token: string }) {
         <span>{formatMoney(math.balanceCents)}</span>
       </p>
       {math.balanceCents > 0 ? (
-        <Link href={`/pay/${invoice.payToken}`} className="mt-6 inline-flex h-12 items-center rounded-xl bg-primary px-5 font-medium text-primary-foreground">
-          Pay {formatMoney(math.balanceCents)}
-        </Link>
+        <p className="mt-6 text-sm">Balance due. The office will send a Stripe pay link.</p>
       ) : (
         <p className="mt-6 text-sm">Paid. Thank you.</p>
       )}

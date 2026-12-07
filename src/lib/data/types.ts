@@ -424,8 +424,15 @@ export type Payment = {
   status: PaymentStatus;
   paidOn: string;
   note: string;
-  /** Future Stripe Checkout session id. Always null in the prototype. */
+  checkNumber?: string;
+  /** Set when the row was changed after it was recorded. */
+  editedAt?: string | null;
+  /** Soft void. The row stays visible and no longer counts toward the balance. */
+  voidedAt?: string | null;
+  /** Stripe Checkout session id. A value here means the row is view-only. */
   stripeCheckoutSessionId: string | null;
+  /** Matching public.payments id when the row was also saved in Supabase. */
+  remoteId?: string | null;
 };
 
 export type Database = {
@@ -488,4 +495,16 @@ export type RecordPaymentInput = {
   method: PaymentMethod;
   note: string;
   status?: PaymentStatus;
+  checkNumber?: string;
+  paidOn?: string;
+  id?: string;
+};
+
+export type UpdatePaymentInput = {
+  paymentId: string;
+  amountCents: number;
+  method: PaymentMethod;
+  note: string;
+  checkNumber: string;
+  paidOn: string;
 };

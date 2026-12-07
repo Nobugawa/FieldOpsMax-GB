@@ -1,16 +1,18 @@
 {
   "name": "field-ops-max",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/money.test.ts src/lib/public-url.test.ts src/lib/canvass-repo.test.ts src/lib/canvass/visit-outcomes.test.ts src/lib/audit-summary.test.ts src/lib/customer-match.test.ts src/lib/payments.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/money.test.ts src/lib/public-url.test.ts src/lib/canvass-repo.test.ts src/lib/canvass/visit-outcomes.test.ts src/lib/audit-summary.test.ts src/lib/customer-match.test.ts src/lib/payments.test.ts src/lib/payment-ledger.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@stripe/react-stripe-js": "^8.0.0",
+    "@stripe/stripe-js": "^10.5.0",
     "@supabase/supabase-js": "^2.86.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
