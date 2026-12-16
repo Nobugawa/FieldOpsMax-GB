@@ -19,6 +19,11 @@ export type CustomerRow = {
   brands: string[];
   website: string;
   nextFollowUp: string;
+  preferredContact: string;
+  tags: string[];
+  billToId: string;
+  billToName: string;
+  customFields: Record<string, string>;
 };
 
 export type CustomerLocation = {
@@ -84,6 +89,16 @@ async function selectAll(client: SupabaseClient, table: string, columns: string)
 }
 
 const CUSTOMER_COLUMNS = "id, display_name, company_name, email, mobile, phone, account_type, account_subtype, status, needs_review, review_reasons, notes, custom_fields, deleted_at";
+
+function customMap(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const fields: Record<string, string> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (item == null || item === "" || typeof item === "object") continue;
+    fields[key] = String(item);
+  }
+  return fields;
+}
 
 function extraFields(row: Row): { website: string; nextFollowUp: string } {
   const fields = row.custom_fields && typeof row.custom_fields === "object" ? row.custom_fields as Row : {};
@@ -154,12 +169,17 @@ export async function loadCustomerDirectory(client: SupabaseClient, brandCode: s
       city: cityFor.get(text(row, "id")) ?? "",
       brands: brandsFor.get(text(row, "id")) ?? [],
       ...extraFields(row),
+      preferredContact: "",
+      tags: [],
+      billToId: "",
+      billToName: "",
+      customFields: {},
     }));
   return { rows, notice: "" };
 }
 
 export async function loadCustomerDetail(client: SupabaseClient, id: string): Promise<CustomerDetail | null> {
-  const columns = "id, display_name, company_name, email, mobile, phone, account_type, account_subtype, status, needs_review, review_reasons, notes, custom_fields, website, next_follow_up_on";
+  const columns = "id, display_name, company_name, email, mobile, phone, account_type, account_subtype, status, needs_review, review_reasons, notes, custom_fields, website, next_follow_up_on, preferred_contact, tags, bill_to_customer_id";
   const first = await client.from("customers").select(columns).eq("id", id).is("deleted_at", null).maybeSingle();
   let record = first.data as unknown as Row | null;
   let error = first.error;
@@ -175,6 +195,12 @@ export async function loadCustomerDetail(client: SupabaseClient, id: string): Pr
   }
   if (!record) return null;
   const row = record;
+  const billToId = text(row, "bill_to_customer_id");
+  let billToName = "";
+  if (billToId) {
+    const bill = await client.from("customers").select("display_name").eq("id", billToId).is("deleted_at", null).maybeSingle();
+    if (!bill.error && bill.data) billToName = text(bill.data as unknown as Row, "display_name");
+  }
   const [places, people, links, brands] = await Promise.all([
     client.from("customer_locations").select("id, label, line1, line2, city, state, postal_code, is_primary, is_billing, access_notes").eq("customer_id", id).is("deleted_at", null),
     client.from("customer_contacts").select("id, first_name, last_name, relationship, email, mobile, phone, is_primary").eq("customer_id", id).is("deleted_at", null),
@@ -201,6 +227,11 @@ export async function loadCustomerDetail(client: SupabaseClient, id: string): Pr
     city: "",
     brands: ((links.data ?? []) as unknown as Row[]).map((item) => brandCode.get(text(item, "brand_id")) || "").filter(Boolean),
     ...extraFields(row),
+    preferredContact: text(row, "preferred_contact"),
+    tags: strings(row.tags),
+    billToId,
+    billToName,
+    customFields: customMap(row.custom_fields),
     locations: ((places.data ?? []) as unknown as Row[]).map((item) => ({
       id: text(item, "id"),
       label: text(item, "label"),

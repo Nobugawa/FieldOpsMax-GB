@@ -15,6 +15,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { PageHeader } from "@/components/shell/page-header";
+import { ESTIMATE_SECTIONS, Fold, SectionControls, useSectionGroup } from "@/components/records/record-sections";
+import { formatOfficeDate } from "@/lib/format";
 import { ErrorState } from "@/components/states";
 import { ShareActions } from "@/components/documents/share-actions";
 import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
@@ -45,6 +47,7 @@ export function EstimateBuilder({ id }: { id: string }) {
   const options = db && estimate ? optionsFor(db, estimate.id) : [];
   const [optionId, setOptionId] = useState(estimate?.selectedOptionId ?? options[0]?.id ?? "");
   const [preview, setPreview] = useState(false);
+  const sections = useSectionGroup(ESTIMATE_SECTIONS);
   const [bookOpen, setBookOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -112,7 +115,7 @@ export function EstimateBuilder({ id }: { id: string }) {
         description={
           customer
             ? `${customerName(db, customer.id)} · ${estimate.status}. ${t("customer")} copy shows sell price and tax.`
-            : estimate.customerNote
+            : undefined
         }
         actions={
           <Button variant={preview ? "default" : "outline"} className="h-10" aria-pressed={preview} onClick={() => setPreview((value) => !value)}>
@@ -120,6 +123,18 @@ export function EstimateBuilder({ id }: { id: string }) {
           </Button>
         }
       />
+      <SectionControls onExpandAll={() => sections.setAll(true)} onCollapseAll={() => sections.setAll(false)} />
+      <section className="mb-4 rounded-2xl border border-border bg-card px-4 py-3">
+        <h2 className="text-sm font-medium">Notes</h2>
+        <p className="mt-1 whitespace-pre-wrap text-sm">{estimate.customerNote.trim() ? estimate.customerNote : "—"}</p>
+      </section>
+      <Fold title="More about this estimate" open={Boolean(sections.open["estimate-more"])} onToggle={(value) => sections.setOne("estimate-more", value)}>
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Status</dt><dd>{estimate.status || "—"}</dd></div>
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Valid until</dt><dd>{estimate.validUntil ? formatOfficeDate(estimate.validUntil) : "—"}</dd></div>
+          <div className="rounded-xl bg-background px-3 py-2 sm:col-span-2"><dt className="text-xs text-muted-foreground">Internal note</dt><dd className="whitespace-pre-wrap">{estimate.internalNote.trim() ? estimate.internalNote : "—"}</dd></div>
+        </dl>
+      </Fold>
 
       {options.length > 1 ? (
         <div className="mb-4 flex gap-2 overflow-x-auto" role="tablist" aria-label={`${t("estimate")} options`}>

@@ -27,7 +27,8 @@ import {
   propertyHeading,
   propertyStreet,
 } from "@/lib/data/selectors";
-import { formatStamp } from "@/lib/format";
+import { formatOfficeDate, formatStamp } from "@/lib/format";
+import { Fold, JOB_SECTIONS, SectionControls, useSectionGroup } from "@/components/records/record-sections";
 import { JOB_STATUSES, JOB_STATUS_LABEL } from "@/lib/data/types";
 
 const BUCKETS = ["all", "estimates", "working", "complete"] as const;
@@ -118,6 +119,7 @@ export function JobDetail({ id }: { id: string }) {
   const router = useRouter();
   const job = db ? byId(db.jobs, id) : undefined;
   const [confirmJob, setConfirmJob] = useState(false);
+  const sections = useSectionGroup(JOB_SECTIONS);
   useBrandForRecord(job?.brandId);
   if (!db) return null;
   if (!job) return <ErrorState title={`${t("job")} not found`} body={`That ${t("job", "singular", "lower")} is not in the sample book.`} />;
@@ -133,8 +135,13 @@ export function JobDetail({ id }: { id: string }) {
       <PageHeader
         eyebrow={`${brand.shortName} · ${jobNumber(job.id, brand.code)}`}
         title={job.title}
-        description={job.summary}
+        description={job.summary.trim() ? job.summary : "—"}
       />
+      <SectionControls onExpandAll={() => sections.setAll(true)} onCollapseAll={() => sections.setAll(false)} />
+      <section className="mb-4 rounded-2xl border border-border bg-card px-4 py-3">
+        <h2 className="text-sm font-medium">Notes</h2>
+        <p className="mt-1 whitespace-pre-wrap text-sm">{job.internalNotes.trim() ? job.internalNotes : "—"}</p>
+      </section>
       <div className="mb-4 flex flex-wrap gap-1.5" aria-label={`${t("job")} status`}>
         {JOB_STATUSES.map((status) => (
           <span key={status} className={status === job.status ? "" : "opacity-40"}>
@@ -152,8 +159,14 @@ export function JobDetail({ id }: { id: string }) {
             {propertyStreet(db, job.propertyId)}
           </Link>
         </Info>
-        <OfficeNotes jobId={job.id} notes={job.internalNotes} />
       </div>
+      <Fold title="More about this job" open={Boolean(sections.open["job-more"])} onToggle={(value) => sections.setOne("job-more", value)}>
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Source</dt><dd>{job.source || "—"}</dd></div>
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Opened</dt><dd>{job.createdOn ? formatOfficeDate(job.createdOn) : "—"}</dd></div>
+        </dl>
+        <div className="mt-3"><OfficeNotes jobId={job.id} notes={job.internalNotes} /></div>
+      </Fold>
       <div className="mt-4">
         <HandwritingArea />
       </div>

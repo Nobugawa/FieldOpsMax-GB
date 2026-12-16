@@ -22,6 +22,7 @@ import { saveManualPayment, type MirrorInvoice } from "@/lib/payments";
 import { getSupabase } from "@/lib/supabase/client";
 import { useSession } from "@/lib/supabase/auth";
 import { formatEt, formatOfficeDate } from "@/lib/format";
+import { Fold, INVOICE_SECTIONS, SectionControls, useSectionGroup } from "@/components/records/record-sections";
 
 export function InvoiceList() {
   const { db, activeBrandId } = useFieldOps();
@@ -84,6 +85,7 @@ export function InvoiceDesk({ id }: { id: string }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [voidId, setVoidId] = useState<string | null>(null);
   const [voidText, setVoidText] = useState("");
+  const sections = useSectionGroup(INVOICE_SECTIONS);
   const { session, demo } = useSession();
   if (!db) return null;
   if (!invoice) {
@@ -152,8 +154,19 @@ export function InvoiceDesk({ id }: { id: string }) {
       <PageHeader
         eyebrow={`${brand.shortName} · ${docNumber(invoice.number, brand.code, "invoice")}`}
         title={job?.title ?? t("invoice")}
-        description={`Issued ${formatOfficeDate(invoice.issuedOn)} · due ${formatOfficeDate(invoice.dueOn)}. ${invoice.customerNote}`}
+        description={`Issued ${formatOfficeDate(invoice.issuedOn)} · due ${formatOfficeDate(invoice.dueOn)}.`}
       />
+      <SectionControls onExpandAll={() => sections.setAll(true)} onCollapseAll={() => sections.setAll(false)} />
+      <section className="mb-4 rounded-2xl border border-border bg-card px-4 py-3">
+        <h2 className="text-sm font-medium">Notes</h2>
+        <p className="mt-1 whitespace-pre-wrap text-sm">{invoice.customerNote.trim() ? invoice.customerNote : "—"}</p>
+      </section>
+      <Fold title="More about this invoice" open={Boolean(sections.open["invoice-more"])} onToggle={(value) => sections.setOne("invoice-more", value)}>
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Status</dt><dd>{invoice.status || "—"}</dd></div>
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Tax rate</dt><dd>{invoice.taxRate ? `${(invoice.taxRate * 100).toFixed(3)}%` : "—"}</dd></div>
+        </dl>
+      </Fold>
       <div className="mb-4 flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3">
         <Label htmlFor="internal-toggle">Show internal cost and margin</Label>
         <Switch id="internal-toggle" checked={showInternal} onCheckedChange={setShowInternal} />

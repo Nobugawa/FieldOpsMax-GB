@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { StatusChip } from "@/components/status-chip";
 import { EmptyState, ErrorState } from "@/components/states";
 import { CustomerEditor } from "@/components/customers/customer-editor";
+import { CUSTOMER_SECTIONS, Fold, SectionControls, useSectionGroup } from "@/components/records/record-sections";
 import { LiveCustomerList, labelize } from "@/components/customers/live-customers";
 import { useBrandForRecord, useFieldOps } from "@/lib/data/store";
 import { useSession } from "@/lib/supabase/auth";
@@ -209,6 +210,7 @@ function Field({ label, id, children }: { label: string; id: string; children: R
 export function CustomerDetail({ id }: { id: string }) {
   const { db } = useFieldOps();
   const { t } = useTerms();
+  const sections = useSectionGroup(CUSTOMER_SECTIONS);
   const customer = db ? byId(db.customers, id) : undefined;
   useBrandForRecord(customer?.brandId);
   if (!db) return null;
@@ -222,34 +224,48 @@ export function CustomerDetail({ id }: { id: string }) {
       <PageHeader
         eyebrow={brand.shortName}
         title={customer.displayName}
-        description={customer.notes}
+        description={undefined}
         actions={
           <a className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground" href={telHref(customer.phone)}>
             Call {formatPhone(customer.phone)}
           </a>
         }
       />
-      {profile.needsReview ? (
-        <p role="status" className="mb-4 rounded-2xl bg-[#f3e6c8] px-3 py-2 text-sm">Needs review: {profile.reasons.join(", ") || "Check this account."}</p>
-      ) : null}
-      <dl className="mb-4 grid gap-2 text-sm sm:grid-cols-2">
-        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Type</dt><dd>{labelize(profile.accountType)}</dd></div>
-        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Subtype</dt><dd>{labelize(profile.subtype)}</dd></div>
-        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Status</dt><dd>{labelize(profile.status)}</dd></div>
-        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Brands</dt><dd>{profile.brands.join(", ")}</dd></div>
-      </dl>
-      <section className="mb-4">
-        <h2 className="text-xl font-semibold">Contacts</h2>
-        <p className="mt-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
-          <span className="font-medium">{customer.displayName} · Primary</span>
-          <span className="mt-1 block text-muted-foreground">{formatPhone(customer.phone)}{customer.email ? ` · ${customer.email}` : ""}</span>
-        </p>
+      <SectionControls onExpandAll={() => sections.setAll(true)} onCollapseAll={() => sections.setAll(false)} />
+      <section className="mb-4 rounded-2xl border border-border bg-card px-4 py-3">
+        <h2 className="text-sm font-medium">Notes</h2>
+        <p className="mt-1 whitespace-pre-wrap text-sm">{customer.notes.trim() ? customer.notes : "—"}</p>
       </section>
-      {!customer.email ? (
-        <p className="mb-4 rounded-2xl bg-accent px-3 py-2 text-sm text-accent-foreground">Phone-only customer. Texts and calls are the contact path.</p>
-      ) : (
-        <p className="mb-4 text-sm text-muted-foreground">{customer.email}</p>
-      )}
+      <dl className="grid gap-2 text-sm sm:grid-cols-2">
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Type</dt><dd>{labelize(profile.accountType)}</dd></div>
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Status</dt><dd>{labelize(profile.status)}</dd></div>
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Brands</dt><dd>{profile.brands.join(", ") || "—"}</dd></div>
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Phone</dt><dd>{customer.phone ? <a className="underline" href={telHref(customer.phone)}>{formatPhone(customer.phone)}</a> : "—"}</dd></div>
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">Email</dt><dd>{customer.email ? <a className="underline" href={`mailto:${customer.email}`}>{customer.email}</a> : "—"}</dd></div>
+      </dl>
+      <section className="mt-4 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+        <h2 className="font-medium">Primary location</h2>
+        <p className="mt-1">{properties[0] ? `${properties[0].street}, ${properties[0].city}` : "—"}</p>
+      </section>
+      <Fold title="More about this customer" open={Boolean(sections.open["customer-more"])} onToggle={(value) => sections.setOne("customer-more", value)}>
+        <dl className="grid gap-2 sm:grid-cols-2">
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Subtype</dt><dd>{profile.subtype ? labelize(profile.subtype) : "—"}</dd></div>
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Needs review</dt><dd>{profile.needsReview ? "Yes" : "No"}</dd></div>
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Preferred contact</dt><dd>—</dd></div>
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Website</dt><dd>—</dd></div>
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Bill to</dt><dd>—</dd></div>
+          <div className="rounded-xl bg-background px-3 py-2"><dt className="text-xs text-muted-foreground">Tags</dt><dd>—</dd></div>
+          <div className="rounded-xl bg-background px-3 py-2 sm:col-span-2"><dt className="text-xs text-muted-foreground">Custom fields</dt><dd>—</dd></div>
+        </dl>
+      </Fold>
+      <Fold title="Other locations" open={Boolean(sections.open["customer-locations"])} onToggle={(value) => sections.setOne("customer-locations", value)}>
+        {properties.slice(1).length ? properties.slice(1).map((property) => <p key={property.id}>{property.label}: {property.street}, {property.city}</p>) : <p>—</p>}
+      </Fold>
+      <Fold title="Contacts" open={Boolean(sections.open["customer-contacts"])} onToggle={(value) => sections.setOne("customer-contacts", value)}>
+        <p>{customer.displayName} · Primary</p>
+        <p className="mt-1">Phone: {customer.phone ? <a className="underline" href={telHref(customer.phone)}>{formatPhone(customer.phone)}</a> : "—"}</p>
+        <p className="mt-1">Email: {customer.email ? <a className="underline" href={`mailto:${customer.email}`}>{customer.email}</a> : "—"}</p>
+      </Fold>
       <CustomerEditor
         live={false}
         customer={{
@@ -269,6 +285,11 @@ export function CustomerDetail({ id }: { id: string }) {
           brands: profile.brands,
           website: "",
           nextFollowUp: "",
+          preferredContact: "",
+          tags: [],
+          billToId: "",
+          billToName: "",
+          customFields: {},
           locations: properties.map((property) => ({
             id: property.id,
             label: property.label,

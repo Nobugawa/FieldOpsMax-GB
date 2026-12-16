@@ -38,7 +38,7 @@ function digits(value: string): string {
   return raw.length === 11 && raw.startsWith("1") ? raw.slice(1) : raw.slice(0, 10);
 }
 
-export function CustomerEditor({ customer, live }: { customer: CustomerDetail; live: boolean }) {
+export function CustomerEditor({ customer, live, onSaved }: { customer: CustomerDetail; live: boolean; onSaved?: () => void }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => fromCustomer(customer));
   const [locations, setLocations] = useState(customer.locations);
@@ -114,6 +114,7 @@ export function CustomerEditor({ customer, live }: { customer: CustomerDetail; l
     }
     void member;
     setOpen(false);
+    onSaved?.();
   }
 
   async function markReviewed() {
@@ -215,12 +216,12 @@ function fromCustomer(customer: CustomerDetail): Draft {
     email: customer.email,
     mobile: customer.mobile,
     phone: customer.phone,
-    preferred: "call",
-    tags: "",
+    preferred: customer.preferredContact || "call",
+    tags: customer.tags.join(", "),
     notes: customer.notes,
     website: customer.website,
     nextFollowUp: customer.nextFollowUp,
-    billTo: "",
+    billTo: customer.billToId,
     needsReview: customer.needsReview,
   };
 }

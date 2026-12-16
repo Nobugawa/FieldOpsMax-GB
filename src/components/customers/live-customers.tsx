@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/shell/page-header";
@@ -11,6 +11,7 @@ import { brandOf } from "@/lib/data/selectors";
 import { formatOfficeDate, formatPhone, telHref } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase/client";
 import { CustomerEditor } from "@/components/customers/customer-editor";
+import { CUSTOMER_SECTIONS, Fold, SectionControls, useSectionGroup } from "@/components/records/record-sections";
 import { Button } from "@/components/ui/button";
 import { NewCustomerForm } from "@/components/customers/new-customer";
 import { loadCustomerDetail, loadCustomerDirectory, type CustomerDetail, type CustomerRow } from "@/lib/customers-repo";
@@ -138,71 +139,130 @@ export function LiveCustomerDetail({ id }: { id: string }) {
   const { t } = useTerms();
   const [row, setRow] = useState<CustomerDetail | null>(null);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const sections = useSectionGroup(CUSTOMER_SECTIONS);
   useEffect(() => {
     let cancel = false;
     loadCustomerDetail(getSupabase(), id)
       .then((result) => { if (!cancel) setRow(result); })
       .catch((reason) => { if (!cancel) setError(reason instanceof Error ? reason.message : "Could not open the customer"); });
     return () => { cancel = true; };
-  }, [id]);
+  }, [id, reloadKey]);
   if (error) return <ErrorState title={t("customer")} body={error} />;
   if (!row) return <p className="text-sm">Opening the customer…</p>;
   const phone = row.mobile || row.phone;
+  const primary = row.locations.find((place) => place.isPrimary) ?? row.locations[0];
+  const others = row.locations.filter((place) => place !== primary);
+  const customEntries = Object.entries(row.customFields).filter(([key]) => key !== "website" && key !== "next_follow_up_on");
   return (
     <div>
       <PageHeader
         eyebrow={row.brands.join(" · ") || t("customer")}
         title={row.displayName}
-        description={row.companyName || row.notes}
+        description={row.companyName || undefined}
         actions={phone ? <a className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground" href={telHref(phone)}>Call {formatPhone(phone)}</a> : undefined}
       />
-      {row.needsReview ? (
-        <p role="status" className="mb-4 rounded-2xl bg-[#f3e6c8] px-3 py-2 text-sm">
-          Needs review{row.reviewReasons.length ? `: ${row.reviewReasons.join(", ")}` : "."}
-        </p>
-      ) : null}
+      <SectionControls onExpandAll={() => sections.setAll(true)} onCollapseAll={() => sections.setAll(false)} />
+      <NotesCard text={row.notes} />
       <dl className="grid gap-2 text-sm sm:grid-cols-2">
         <Fact label="Type" value={labelize(row.accountType)} />
-        <Fact label="Subtype" value={labelize(row.accountSubtype)} />
         <Fact label="Status" value={labelize(row.status)} />
-        <Fact label="Brands" value={row.brands.join(", ") || "—"} />
-        <Fact label="Website" value={row.website || "—"} />
-        <Fact label="Next follow-up" value={row.nextFollowUp ? formatOfficeDate(row.nextFollowUp) : "—"} />
+        <Fact label="Brands" value={dash(row.brands.join(", "))} />
+        <Fact label="Mobile" value={phoneLink(row.mobile)} />
+        <Fact label="Phone" value={phoneLink(row.phone)} />
+        <Fact label="Email" value={row.email ? <a className="underline" href={`mailto:${row.email}`}>{row.email}</a> : "—"} />
+        <Fact label="Next follow-up" value={row.nextFollowUp ? formatDay(row.nextFollowUp) : "—"} />
       </dl>
-      {row.notes ? <p className="mt-4 text-sm">{row.notes}</p> : null}
-      <section className="mt-6">
-        <h2 className="text-xl font-semibold">Locations</h2>
-        <ul className="mt-2 space-y-2">
-          {row.locations.map((place) => (
-            <li key={place.id} className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">
-              <span className="font-medium">{place.label || (place.isPrimary ? "Primary" : "Location")}</span>
-              <span className="mt-1 block text-muted-foreground">{[place.line1, place.line2, place.city, place.state, place.postalCode].filter(Boolean).join(", ")}</span>
-              {place.accessNotes ? <span className="mt-1 block">{place.accessNotes}</span> : null}
-            </li>
-          ))}
-        </ul>
+      <section className="mt-4 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+        <h2 className="font-medium">Primary location</h2>
+        <p className="mt-1 whitespace-pre-wrap">{primary ? placeLine(primary) : "—"}</p>
       </section>
-      <section className="mt-6">
-        <h2 className="text-xl font-semibold">Contacts</h2>
-        <ul className="mt-2 space-y-2">
-          {row.contacts.map((person) => (
-            <li key={person.id} className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">
-              <span className="font-medium">{person.name || "Contact"}{person.isPrimary ? " · Primary" : ""}</span>
-              <span className="mt-1 block text-muted-foreground">{[person.relationship, formatPhone(person.mobile || person.phone), person.email].filter(Boolean).join(" · ")}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <CustomerEditor customer={row} live />
+      <Fold title="More about this customer" open={Boolean(sections.open["customer-more"])} onToggle={(value) => sections.setOne("customer-more", value)}>
+        <dl className="grid gap-2 sm:grid-cols-2">
+          <Fact label="Subtype" value={dash(row.accountSubtype ? labelize(row.accountSubtype) : "")} />
+          <Fact label="Preferred contact" value={dash(row.preferredContact ? labelize(row.preferredContact) : "")} />
+          <Fact label="Website" value={row.website ? <a className="underline" href={webHref(row.website)}>{row.website}</a> : "—"} />
+          <Fact label="Bill to" value={row.billToId ? <Link className="underline" href={`/customers/record?id=${row.billToId}`}>{row.billToName || "Open the account"}</Link> : "—"} />
+          <Fact label="Needs review" value={row.needsReview ? `Yes${row.reviewReasons.length ? `: ${row.reviewReasons.join(", ")}` : ""}` : "No"} />
+          <div className="rounded-xl bg-background px-3 py-2 sm:col-span-2">
+            <dt className="text-xs text-muted-foreground">Tags</dt>
+            <dd className="mt-1">{row.tags.length ? <span className="flex flex-wrap gap-2">{row.tags.map((tag) => <span key={tag} className="rounded-full border border-[#5c564c] bg-white px-3 py-1">{tag}</span>)}</span> : "—"}</dd>
+          </div>
+          <div className="rounded-xl bg-background px-3 py-2 sm:col-span-2">
+            <dt className="text-xs text-muted-foreground">Custom fields</dt>
+            <dd className="mt-1">{customEntries.length ? customEntries.map(([key, value]) => <span key={key} className="block">{labelize(key)}: {value}</span>) : "—"}</dd>
+          </div>
+        </dl>
+      </Fold>
+      <Fold title="Other locations" open={Boolean(sections.open["customer-locations"])} onToggle={(value) => sections.setOne("customer-locations", value)}>
+        {others.length ? (
+          <ul className="space-y-2">
+            {others.map((place) => (
+              <li key={place.id}>
+                <span className="font-medium">{place.label || "Location"}</span>
+                <span className="mt-1 block">{placeLine(place)}</span>
+                <span className="mt-1 block text-muted-foreground">Access notes: {dash(place.accessNotes)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p>—</p>}
+      </Fold>
+      <Fold title="Contacts" open={Boolean(sections.open["customer-contacts"])} onToggle={(value) => sections.setOne("customer-contacts", value)}>
+        {row.contacts.length ? (
+          <ul className="space-y-3">
+            {row.contacts.map((person) => (
+              <li key={person.id}>
+                <span className="font-medium">{dash(person.name)}{person.isPrimary ? " · Primary" : ""}</span>
+                <span className="mt-1 block">Role: {dash(person.relationship)}</span>
+                <span className="mt-1 block">Phone: {phoneLink(person.phone)} · Mobile: {phoneLink(person.mobile)}</span>
+                <span className="mt-1 block">Email: {person.email ? <a className="underline" href={`mailto:${person.email}`}>{person.email}</a> : "—"}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p>—</p>}
+      </Fold>
+      <CustomerEditor customer={row} live onSaved={() => setReloadKey((value) => value + 1)} />
     </div>
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function NotesCard({ text }: { text: string }) {
+  return (
+    <section className="mb-4 rounded-2xl border border-border bg-card px-4 py-3">
+      <h2 className="text-sm font-medium">Notes</h2>
+      <p className="mt-1 whitespace-pre-wrap text-sm">{text.trim() ? text : "—"}</p>
+    </section>
+  );
+}
+
+function dash(value: string): string {
+  return value.trim() ? value : "—";
+}
+
+function phoneLink(value: string): ReactNode {
+  return value.trim() ? <a className="underline" href={telHref(value)}>{formatPhone(value)}</a> : "—";
+}
+
+function placeLine(place: { line1: string; line2: string; city: string; state: string; postalCode: string }): string {
+  const line = [place.line1, place.line2, place.city, place.state, place.postalCode].filter(Boolean).join(", ");
+  return line || "—";
+}
+
+function Fact({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="rounded-xl bg-card px-3 py-2">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd>{value}</dd>
     </div>
   );
+}
+
+function formatDay(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
+  if (!year || !month || !day) return iso;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day, 12)));
+}
+
+function webHref(value: string): string {
+  return /^https?:\/\//i.test(value) ? value : `https://${value}`;
 }
