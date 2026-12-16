@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { findDuplicates, parseCustomFields, phoneDigits } from "@/lib/customer-match";
+import { PhoneInput } from "@/components/phone-input";
 import { createCustomer, loadDuplicateIndex } from "@/lib/customers-repo";
 import { getSupabase } from "@/lib/supabase/client";
 
@@ -129,7 +130,7 @@ export function NewCustomerForm({ brandCode, onClose }: { brandCode: string; onC
       <Label htmlFor="new-role">Role</Label>
       <Input id="new-role" value={role} onChange={(event) => setRole(event.target.value)} className="h-11" />
       <Label htmlFor="new-phone">Phone</Label>
-      <Input id="new-phone" value={phone} onChange={(event) => { setPhone(event.target.value); setForce(false); }} className="h-11" />
+      <PhoneInput id="new-phone" value={phone} onChange={(value) => { setPhone(value); setForce(false); }} className="h-11" />
       <Label htmlFor="new-email">Email</Label>
       <Input id="new-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="h-11" />
       <Label htmlFor="new-notes">Notes</Label>

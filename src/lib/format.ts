@@ -44,18 +44,7 @@ export function weekDates(start: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
-export function formatPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length === 10) {
-    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
-  }
-  return phone;
-}
-
-export function telHref(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  return `tel:+1${digits}`;
-}
+export { formatPhone, formatPhoneInput, telHref, phoneMatches } from "@/lib/phone";
 
 export function documentNumber(prefix: string, value: number, width: number): string {
   return `${prefix}${String(value).padStart(width, "0")}`;

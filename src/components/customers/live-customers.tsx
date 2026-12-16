@@ -8,7 +8,7 @@ import { EmptyState, ErrorState } from "@/components/states";
 import { useFieldOps } from "@/lib/data/store";
 import { useTerms } from "@/lib/terminology-context";
 import { brandOf } from "@/lib/data/selectors";
-import { formatOfficeDate, formatPhone, telHref } from "@/lib/format";
+import { formatOfficeDate, formatPhone, phoneMatches, telHref } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase/client";
 import { CustomerEditor } from "@/components/customers/customer-editor";
 import { CUSTOMER_SECTIONS, Fold, SectionControls, useSectionGroup } from "@/components/records/record-sections";
@@ -74,8 +74,8 @@ export function LiveCustomerList() {
     if (follow === "scheduled" && !row.nextFollowUp) return false;
     if (follow === "none" && row.nextFollowUp) return false;
     if (!needle) return true;
-    const hay = `${row.displayName} ${row.companyName} ${row.email} ${row.phone} ${row.mobile} ${row.city}`.toLowerCase();
-    return hay.includes(needle);
+    const hay = `${row.displayName} ${row.companyName} ${row.email} ${row.city}`.toLowerCase();
+    return hay.includes(needle) || phoneMatches(needle, row.phone, row.mobile);
   });
 
   return (

@@ -13,6 +13,8 @@ import { brandOf } from "@/lib/data/selectors";
 import { loadMembership } from "@/lib/canvass-repo";
 import { getSupabase } from "@/lib/supabase/client";
 import { useSession } from "@/lib/supabase/auth";
+import { formatPhone } from "@/lib/phone";
+import { PhoneInput } from "@/components/phone-input";
 
 function digits(value: string): string {
   const raw = value.replace(/\D/g, "");
@@ -31,7 +33,7 @@ export function ConvertCustomerForm({ business }: { business: CanvassBusiness })
   const [status, setStatus] = useState("prospect");
   const [line1, setLine1] = useState(business.address);
   const [city, setCity] = useState(business.town);
-  const [phone, setPhone] = useState(digits(business.phone));
+  const [phone, setPhone] = useState(formatPhone(business.phone));
   const [contact, setContact] = useState(latest?.spokeWith ?? "");
   const [relationship, setRelationship] = useState(latest?.role ?? business.askFor);
   const [busy, setBusy] = useState(false);
@@ -150,7 +152,7 @@ export function ConvertCustomerForm({ business }: { business: CanvassBusiness })
       <Label htmlFor="conv-city">Town</Label>
       <Input id="conv-city" value={city} onChange={(event) => setCity(event.target.value)} className="h-11" />
       <Label htmlFor="conv-phone">Phone</Label>
-      <Input id="conv-phone" value={phone} onChange={(event) => setPhone(event.target.value)} className="h-11" />
+      <PhoneInput id="conv-phone" value={phone} onChange={setPhone} className="h-11" />
       <Label htmlFor="conv-who">Spoke with</Label>
       <Input id="conv-who" value={contact} onChange={(event) => setContact(event.target.value)} className="h-11" />
       <Label htmlFor="conv-role">Role</Label>

@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AuditHistory } from "@/components/history/audit-history";
 import type { AuditRow } from "@/lib/audit-summary";
 import { formatPhone } from "@/lib/format";
+import { PhoneInput } from "@/components/phone-input";
 import { getSupabase } from "@/lib/supabase/client";
 import { loadMembership } from "@/lib/canvass-repo";
 import type { CustomerContact, CustomerDetail, CustomerLocation } from "@/lib/customers-repo";
@@ -168,9 +169,9 @@ export function CustomerEditor({ customer, live, onSaved }: { customer: Customer
           <Label htmlFor="ed-email">Email</Label>
           <Input id="ed-email" value={draft.email} onChange={(event) => patch({ email: event.target.value })} className="h-11" />
           <Label htmlFor="ed-mobile">Mobile</Label>
-          <Input id="ed-mobile" value={draft.mobile} onChange={(event) => patch({ mobile: event.target.value })} className="h-11" />
+          <PhoneInput id="ed-mobile" value={draft.mobile} onChange={(value) => patch({ mobile: value })} className="h-11" />
           <Label htmlFor="ed-phone">Phone</Label>
-          <Input id="ed-phone" value={draft.phone} onChange={(event) => patch({ phone: event.target.value })} className="h-11" />
+          <PhoneInput id="ed-phone" value={draft.phone} onChange={(value) => patch({ phone: value })} className="h-11" />
           <Label htmlFor="ed-pref">Preferred contact</Label>
           <select id="ed-pref" value={draft.preferred} onChange={(event) => patch({ preferred: event.target.value })} className="h-11 rounded-lg px-2">
             {["call", "text", "email", "paper"].map((item) => <option key={item} value={item}>{item}</option>)}
@@ -214,8 +215,8 @@ function fromCustomer(customer: CustomerDetail): Draft {
     status: customer.status || "active",
     statusReason: "",
     email: customer.email,
-    mobile: customer.mobile,
-    phone: customer.phone,
+    mobile: formatPhone(customer.mobile),
+    phone: formatPhone(customer.phone),
     preferred: customer.preferredContact || "call",
     tags: customer.tags.join(", "),
     notes: customer.notes,
@@ -294,6 +295,7 @@ function ContactEditor({ live, customerId, contacts, setContacts, confirm, setCo
   setConfirm: (value: string) => void;
 }) {
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   return (
     <div className="mt-4">
       <h3 className="font-semibold">Contacts</h3>
@@ -314,6 +316,8 @@ function ContactEditor({ live, customerId, contacts, setContacts, confirm, setCo
       </ul>
       <Label htmlFor="new-person" className="mt-2">Add a person</Label>
       <Input id="new-person" value={name} onChange={(event) => setName(event.target.value)} className="h-11" />
+      <Label htmlFor="new-person-phone" className="mt-2">Phone</Label>
+      <PhoneInput id="new-person-phone" value={phone} onChange={setPhone} className="h-11" />
       <Button type="button" variant="outline" className="mt-2 h-10" onClick={() => void addContact()}>Add contact</Button>
     </div>
   );
@@ -322,18 +326,20 @@ function ContactEditor({ live, customerId, contacts, setContacts, confirm, setCo
     if (!name.trim()) return;
     const id = crypto.randomUUID();
     const [first, ...rest] = name.split(" ");
-    const row: CustomerContact = { id, name, relationship: "", email: "", mobile: "", phone: "", isPrimary: contacts.length === 0 };
+    const stored = digits(phone);
+    const row: CustomerContact = { id, name, relationship: "", email: "", mobile: "", phone: stored, isPrimary: contacts.length === 0 };
     if (live) {
       const client = getSupabase();
       const member = await loadMembership(client);
       if (!member) return;
       const inserted = await client.from("customer_contacts").insert({
-        id, tenant_id: member.tenantId, customer_id: customerId, first_name: first, last_name: rest.join(" ") || null, is_primary: row.isPrimary, source: "manual",
+        id, tenant_id: member.tenantId, customer_id: customerId, first_name: first, last_name: rest.join(" ") || null, phone: stored || null, is_primary: row.isPrimary, source: "manual",
       });
       if (inserted.error) return;
     }
     setContacts([...contacts, row]);
     setName("");
+    setPhone("");
   }
 
   async function removeContact(id: string) {

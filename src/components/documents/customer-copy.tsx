@@ -15,7 +15,7 @@ import {
   optionTotals,
   propertyHeading,
 } from "@/lib/data/selectors";
-import { cityLine, formatOfficeDate } from "@/lib/format";
+import { cityLine, formatOfficeDate, formatPhone } from "@/lib/format";
 import { formatMoney, formatQty } from "@/lib/money";
 
 export function CustomerEstimate({ token }: { token: string }) {
@@ -77,7 +77,7 @@ export function CustomerEstimate({ token }: { token: string }) {
         })}
       </div>
       <p className="mt-6 text-xs text-muted-foreground">
-        {brand.legalName} · {brand.street}, {cityLine(brand.city, brand.state, brand.postalCode)} · {brand.phone}
+        {brand.legalName} · {brand.street}, {cityLine(brand.city, brand.state, brand.postalCode)} · {formatPhone(brand.phone)}
       </p>
     </article>
   );

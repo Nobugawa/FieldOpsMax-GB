@@ -38,7 +38,8 @@ import {
   propertyHeading,
   topProperties,
 } from "@/lib/data/selectors";
-import { cityLine, formatOfficeDate, formatPhone, telHref } from "@/lib/format";
+import { cityLine, formatOfficeDate, formatPhone, phoneMatches, telHref } from "@/lib/format";
+import { PhoneInput } from "@/components/phone-input";
 import type { Property } from "@/lib/data/types";
 
 export function CustomerList() {
@@ -61,8 +62,8 @@ export function CustomerList() {
     if (accountType !== "all" && profile.accountType !== accountType) return false;
     if (status !== "all" && profile.status !== status) return false;
     if (!needle) return true;
-    const hay = `${customer.displayName} ${customer.phone} ${customer.email ?? ""}`.toLowerCase();
-    return hay.includes(needle);
+    const hay = `${customer.displayName} ${customer.email ?? ""}`.toLowerCase();
+    return hay.includes(needle) || phoneMatches(needle, customer.phone);
   });
 
   function openCustomer(id: string) {
@@ -155,7 +156,7 @@ export function CustomerList() {
           </SheetHeader>
           <div className="grid gap-3 px-4">
             <Field label="Phone" id="new-phone">
-              <Input id="new-phone" inputMode="tel" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} className="h-11" />
+              <PhoneInput id="new-phone" value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} className="h-11" />
             </Field>
             <Field label="Name" id="new-name">
               <Input id="new-name" value={form.displayName} onChange={(event) => setForm({ ...form, displayName: event.target.value })} className="h-11" />

@@ -1,4 +1,4 @@
-import { addDays, DEMO_TODAY, documentNumber, formatMinute } from "@/lib/format";
+import { addDays, DEMO_TODAY, documentNumber, formatMinute, formatPhone } from "@/lib/format";
 import { toggleJobChecklistItem, trashEstimateLine } from "@/lib/data/office";
 import { priceLines } from "@/lib/money";
 import type {
@@ -191,7 +191,8 @@ export function saveSignature(
 }
 
 export function createCustomer(db: Database, input: NewCustomerInput): Database {
-  const phone = input.phone.replace(/\D/g, "");
+  let phone = input.phone.replace(/\D/g, "");
+  if (phone.length === 11 && phone.startsWith("1")) phone = phone.slice(1);
   if (phone.length !== 10) {
     throw new Error("A 10-digit phone number is enough to save a customer.");
   }
@@ -229,7 +230,7 @@ export function createCustomer(db: Database, input: NewCustomerInput): Database 
 }
 
 function formatPhoneLoose(digits: string): string {
-  return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  return formatPhone(digits);
 }
 
 function lineFromBook(
