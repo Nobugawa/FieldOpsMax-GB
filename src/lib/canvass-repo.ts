@@ -322,6 +322,56 @@ export async function saveLiveVisit(
   }
 }
 
+export type NewProspectInput = {
+  id: string;
+  name: string;
+  street: string;
+  town: string;
+  state: string;
+  postalCode: string;
+  fit: "gpps" | "gpfm" | "both";
+  priority: "high" | "med" | "low";
+  stage: string;
+  targetTypeId: string;
+  category: string;
+  loop: string;
+  contact: string;
+  phone: string;
+  email: string;
+  notes: string;
+};
+
+export async function saveLiveProspect(client: SupabaseClient, membership: Membership, input: NewProspectInput): Promise<void> {
+  const inserted = await client.from("canvass_sites").insert({
+    id: input.id,
+    tenant_id: membership.tenantId,
+    site_kind: "business",
+    name: input.name,
+    fit: input.fit,
+    priority: input.priority,
+    stage: input.stage,
+    line1: input.street || null,
+    address: input.street || null,
+    town: input.town || null,
+    city: input.town || null,
+    phone: input.phone || null,
+    notes: input.notes || null,
+    category: input.category || null,
+    target_type_id: input.targetTypeId || null,
+    loop_code: input.loop || null,
+    ask_for: input.contact || null,
+    custom_fields: {
+      email: input.email,
+      state: input.state,
+      postal_code: input.postalCode,
+    },
+  });
+  if (inserted.error) {
+    logDiagnostic("canvass_sites insert failed", inserted.error.message);
+    throw new Error(inserted.error.message);
+  }
+}
+
 export async function saveLiveStage(client: SupabaseClient, businessId: string, patch: Row): Promise<void> {
   const updated = await client.from("canvass_sites").update(patch).eq("id", businessId);
   if (updated.error) {

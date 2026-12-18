@@ -22,6 +22,8 @@ import { BUILTIN_PLATFORMS, addPlatform, loadPlatforms } from "@/lib/platforms";
 import { getSupabase } from "@/lib/supabase/client";
 import { useSession } from "@/lib/supabase/auth";
 import { useTerms } from "@/lib/terminology-context";
+import { sortByName, type AlphaOrder } from "@/lib/canvass/sort";
+import { AddProspectForm } from "@/components/canvass/add-prospect";
 
 export function PipelineScreen() {
   const { data, ready, source } = useCanvass();
@@ -31,6 +33,8 @@ export function PipelineScreen() {
   const [town, setTown] = useState("all");
   const [priority, setPriority] = useState("all");
   const [target, setTarget] = useState("all");
+  const [alpha, setAlpha] = useState<AlphaOrder>("az");
+  const [adding, setAdding] = useState(false);
   const towns = [...new Set(data.businesses.map((item) => item.town).filter(Boolean))].sort();
   const loops = ["all", ...new Set(data.businesses.map((item) => item.loop).filter(Boolean))];
   const fits = ["all", ...new Set(data.businesses.map((item) => item.newFit).filter(Boolean))];
@@ -44,6 +48,7 @@ export function PipelineScreen() {
     if (target !== "all" && item.targetType !== target) return false;
     return true;
   });
+  const sorted = sortByName(rows, alpha, (item) => item.name);
   const counts = Object.fromEntries(CANVASS_STAGES.map((stage) => [stage.id, rows.filter((item) => item.stage === stage.id).length]));
   return (
     <div>
@@ -51,7 +56,9 @@ export function PipelineScreen() {
         eyebrow={source === "live" ? "Your list" : source === "device" ? "On this device" : "Sample list"}
         title="Prospects"
         description={ready ? (source === "live" ? `${rows.length} businesses on your account.` : source === "device" ? `${rows.length} businesses on this device only.` : `${rows.length} fictional businesses.`) : "Opening the canvass book."}
+        actions={<Button className="h-11" onClick={() => setAdding((value) => !value)}>{adding ? "Close" : "Add prospect"}</Button>}
       />
+      {adding ? <AddProspectForm town={town} loop={loop} onClose={() => setAdding(false)} /> : null}
       <CanvassStatus />
       <div className="mb-3 flex flex-wrap gap-2 text-sm">
         <Select label="Fit" value={fit} onChange={setFit} options={fits} />
@@ -59,6 +66,7 @@ export function PipelineScreen() {
         <Select label="Town" value={town} onChange={setTown} options={["all", ...towns]} />
         <Select label="Priority" value={priority} onChange={setPriority} options={priorities} />
         <Select label="Target" value={target} onChange={setTarget} options={targets} />
+        <Select label="Sort" value={alpha} onChange={(value) => setAlpha(value as AlphaOrder)} options={["az", "za"]} />
       </div>
       <div className="mb-3 flex gap-2 text-xs">
         <Link href="/canvass/funnel" className="underline">Funnel</Link>
@@ -67,7 +75,7 @@ export function PipelineScreen() {
       </div>
       <div className="flex gap-3 overflow-x-auto pb-2">
         {CANVASS_STAGES.map((stage, index) => {
-          const cards = rows.filter((item) => item.stage === stage.id);
+          const cards = sorted.filter((item) => item.stage === stage.id);
           const side = SIDE_STAGES.has(stage.id);
           const base = side ? counts.visited || counts.prospect : counts[CANVASS_STAGES[index - 1]?.id] || 0;
           const rate = index === 0 || !base ? null : Math.round((cards.length / base) * 100);
@@ -100,7 +108,7 @@ function Select({ label, value, onChange, options }: { label: string; value: str
     <label className="grid gap-1">
       <span>{label}</span>
       <select value={value} onChange={(event) => onChange(event.target.value)} className="h-10 rounded-lg border border-[#5c564c] bg-white px-2 text-foreground">
-        {options.map((option) => <option key={option}>{option}</option>)}
+        {options.map((option) => <option key={option} value={option}>{option === "az" ? "A–Z" : option === "za" ? "Z–A" : option === "route" ? "Route order" : option === "all" ? "All" : option}</option>)}
       </select>
     </label>
   );
@@ -118,7 +126,12 @@ export function FunnelScreen() {
     const picked = visit.outcomes?.length ? visit.outcomes : [visit.outcome];
     for (const name of picked) outcomes.set(name, (outcomes.get(name) ?? 0) + 1);
   }
-  const due = data.businesses.filter((item) => item.followUp && item.followUp <= "2026-12-03" && item.stage !== "won" && item.stage !== "lost" && item.stage !== "do_not_contact");
+  const [alpha, setAlpha] = useState<AlphaOrder>("az");
+  const due = sortByName(
+    data.businesses.filter((item) => item.followUp && item.followUp <= "2026-12-03" && item.stage !== "won" && item.stage !== "lost" && item.stage !== "do_not_contact"),
+    alpha,
+    (item) => item.name,
+  );
   return (
     <div>
       <PageHeader eyebrow="Canvass" title="Funnel" description="Stage counts, conversion, visits, and follow-ups." />
@@ -146,7 +159,10 @@ export function FunnelScreen() {
       <h2 className="mt-4 text-lg font-semibold">By loop and brand fit</h2>
       <p className="text-sm">Loop A {data.businesses.filter((item) => item.loop === "A").length} · Loop B {data.businesses.filter((item) => item.loop === "B").length}</p>
       <p className="text-sm">GPFM {data.businesses.filter((item) => item.newFit.startsWith("GPFM")).length} · GPPS {data.businesses.filter((item) => item.newFit.startsWith("GPPS")).length}</p>
-      <h2 className="mt-4 text-lg font-semibold">Follow-ups due</h2>
+      <div className="mt-4 flex items-end justify-between gap-3">
+        <h2 className="text-lg font-semibold">Follow-ups due</h2>
+        <Select label="Sort" value={alpha} onChange={(value) => setAlpha(value as AlphaOrder)} options={["az", "za"]} />
+      </div>
       <ul className="mt-2 space-y-1 text-sm">
         {due.map((item) => <li key={item.id}>{item.followUp} · {item.name} · {item.town}</li>)}
       </ul>
@@ -157,6 +173,7 @@ export function FunnelScreen() {
 export function RouteScreen() {
   const { data } = useCanvass();
   const [loopId, setLoopId] = useState("B");
+  const [order, setOrder] = useState<"route" | AlphaOrder>("route");
   useEffect(() => {
     if (data.loops.some((item) => item.id === loopId)) return;
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
@@ -175,6 +192,9 @@ export function RouteScreen() {
     <div>
       <PageHeader eyebrow="Phone route" title={loop?.title ?? "Route"} description={loop?.driveSummary} />
       <CanvassStatus />
+      <div className="mb-3 flex flex-wrap items-end gap-2">
+        <Select label="Order" value={order} onChange={(value) => setOrder(value as "route" | AlphaOrder)} options={["route", "az", "za"]} />
+      </div>
       <div className="mb-3 flex gap-2">
         {data.loops.map((item) => (
           <button key={item.id} type="button" aria-pressed={item.id === loopId} onClick={() => setLoopId(item.id)} className={`rounded-full px-3 py-1 text-sm ${item.id === loopId ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
@@ -182,7 +202,7 @@ export function RouteScreen() {
           </button>
         ))}
       </div>
-      <ul className="space-y-4">
+      {order === "route" ? <ul className="space-y-4">
         {stops.map((stop, index) => (
           <li key={stop.plaza.mallId} className="rounded-2xl border border-border bg-card p-3">
             <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Stop {stop.plaza.stopNumber}</p>
@@ -208,7 +228,20 @@ export function RouteScreen() {
             </ul>
           </li>
         ))}
-      </ul>
+      </ul> : (
+        <ul className="space-y-2">
+          {sortByName(data.businesses.filter((item) => item.loop === loopId), order, (item) => item.name).map((business) => (
+            <li key={business.id} className="rounded-xl border border-border bg-card px-3 py-2">
+              <p className="font-medium">{business.name}</p>
+              <p className="text-sm text-muted-foreground">{business.town} · {business.address}</p>
+              <div className="mt-2 flex gap-3 text-sm">
+                <Link className="underline" href={`/canvass/visit?id=${business.id}`}>Log visit</Link>
+                <Link className="underline" href={`/canvass/prospect?id=${business.id}`}>Detail</Link>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -411,12 +444,16 @@ export function ProspectScreen() {
 
 export function ChannelScreen() {
   const { data } = useCanvass();
+  const [alpha, setAlpha] = useState<AlphaOrder>("az");
+  const referrals = sortByName(data.referrals, alpha, (item) => item.name);
+  const bids = sortByName(data.bids, alpha, (item) => item.entity);
   return (
     <div>
       <PageHeader eyebrow="Canvass" title="Referral and bid channels" description="Short lists from the workbook. Fake rows ship with the prototype." />
-      <h2 className="text-lg font-semibold">Referral channel</h2>
+      <Select label="Sort" value={alpha} onChange={(value) => setAlpha(value as AlphaOrder)} options={["az", "za"]} />
+      <h2 className="mt-4 text-lg font-semibold">Referral channel</h2>
       <ul className="mt-2 space-y-2">
-        {data.referrals.map((item) => (
+        {referrals.map((item) => (
           <li key={item.id} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
             <p className="font-medium">{item.name}</p>
             <p>{item.town} · Ask {item.askFor}</p>
@@ -426,7 +463,7 @@ export function ChannelScreen() {
       </ul>
       <h2 className="mt-4 text-lg font-semibold">Bid channel</h2>
       <ul className="mt-2 space-y-2">
-        {data.bids.map((item) => (
+        {bids.map((item) => (
           <li key={item.id} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
             <p className="font-medium">{item.entity}</p>
             <p>{item.type} · {item.county}</p>

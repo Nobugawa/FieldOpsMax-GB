@@ -5,7 +5,7 @@ import { clearImported, readImported, writeImported } from "@/lib/canvass/idb";
 import { MOCK_CANVASS } from "@/lib/canvass/mock";
 import { enqueueOutbox, readOutbox, removeOutbox, type OutboxItem } from "@/lib/canvass/outbox";
 import { stageForOutcome, type CanvassBusiness, type CanvassDataset, type CanvassVisit } from "@/lib/canvass/types";
-import { isOfflineError, loadLiveCanvass, saveLiveStage, saveLiveVisit, updateLiveVisit, type Membership } from "@/lib/canvass-repo";
+import { isOfflineError, loadLiveCanvass, saveLiveProspect, saveLiveStage, saveLiveVisit, updateLiveVisit, type Membership, type NewProspectInput } from "@/lib/canvass-repo";
 import { logDiagnostic } from "@/lib/diagnostics";
 import { useSession } from "@/lib/supabase/auth";
 
@@ -28,6 +28,7 @@ type CanvassValue = {
   acceptCustomer: (businessId: string) => void;
   markConverted: (businessId: string, customerId: string, name: string) => void;
   editVisit: (businessId: string, visitId: string, patch: Partial<CanvassVisit>) => void;
+  addProspect: (business: CanvassBusiness, input: NewProspectInput) => Promise<void>;
   flush: () => void;
 };
 
@@ -299,6 +300,23 @@ export function CanvassProvider({ children }: { children: ReactNode }) {
         }
         void saveLiveStage(client, businessId, patch).catch((error) => {
           logDiagnostic("Customer conversion was not saved", error instanceof Error ? error.message : String(error));
+        });
+      },
+      addProspect: async (business, input) => {
+        if (sourceRef.current === "live") {
+          const member = membershipRef.current;
+          if (!member) throw new Error("This email is not on the staff list.");
+          try {
+            await saveLiveProspect(client, member, input);
+          } catch (error) {
+            if (!isOfflineError(error)) throw error;
+            logDiagnostic("Prospect kept on this device", error instanceof Error ? error.message : String(error));
+          }
+        }
+        setData((current) => {
+          const next = { ...current, businesses: [...current.businesses, business] };
+          if (sourceRef.current === "device") void writeImported(next);
+          return next;
         });
       },
       flush: () => {
